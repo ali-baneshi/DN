@@ -177,6 +177,19 @@ green. No clean-checkout post-change check is claimed yet.
   down 9. The two pre-existing cache hashes remain unchanged (`sha256sum
   .dn-cache tests/c/.dn-cache`).
 
+### Slice 3: obsolete command removal
+
+- `review`, `fix`, `doctor`, `profiles`, and `validate-profile` are rejected;
+  a regression test checks that attempts leave source bytes unchanged
+  (`apps/dn-cli/tests/cli.rs:311`). The CLI dispatch contains only `scan` and
+  `rules` (`apps/dn-cli/src/main.rs`). Rule-list JSON retains `supports_fix`
+  as a boolean, always false (`apps/dn-cli/tests/cli.rs:297`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
+  --workspace` passes 9 characterization, 15 CLI, and 14 runtime tests.
+- Source Rust LOC is 2,833, down 454; the lockfile remains at 74 packages.
+  Source rewriting and exit code 3 are retired (`CHANGELOG.md`).
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the

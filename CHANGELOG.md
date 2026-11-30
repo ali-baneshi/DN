@@ -11,6 +11,7 @@
 - Remove all external workers, worker profiles and protocol crates, and `--python-worker`; schema v2 worker status is always disabled. Worker-specific kernel, Java, TypeScript, and Python findings are no longer available.
 - Remove the `kernel-c` built-in and profile file with their kernel-specific file selection.
 - Remove persistent scan caching and its SHA-256 dependency; existing cache files are left untouched.
+- Remove `review`, `fix`, `doctor`, `profiles`, and `validate-profile`, along with automatic source rewriting and exit code `3`. The rule-list `supports_fix` field remains present and is always false.
 
 ### Tests
 

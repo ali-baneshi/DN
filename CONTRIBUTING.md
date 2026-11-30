@@ -41,9 +41,8 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```bash
 cargo run -p dn-cli -- scan . --profile quick --json --summary-only
 cargo run -p dn-cli -- scan . --profile security --json --fail-on medium
-cargo run -p dn-cli -- review . --profile architecture --markdown --content
-cargo run -p dn-cli -- profiles list . --json
-cargo run -p dn-cli -- doctor . --json
+cargo run -p dn-cli -- scan . --profile architecture --markdown --content
+cargo run -p dn-cli -- rules --json
 ```
 
 ## Code standards

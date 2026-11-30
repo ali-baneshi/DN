@@ -54,40 +54,6 @@ fn cli_malformed_profile_is_clean_error() {
 }
 
 #[test]
-fn cli_scan_and_review_aliases_match_json_shape() {
-    let dir = temp_dir("alias-shape");
-    write(&dir, "main.rs", "fn main() { println!(\"hi\"); }\n");
-
-    let scan = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "scan",
-            dir.to_str().unwrap(),
-            "--json",
-            "--profile",
-            "quick",
-        ])
-        .output()
-        .unwrap();
-    let review = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "review",
-            dir.to_str().unwrap(),
-            "--json",
-            "--profile",
-            "quick",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(scan.status.success());
-    assert!(review.status.success());
-    let scan_value: serde_json::Value = serde_json::from_slice(&scan.stdout).unwrap();
-    let review_value: serde_json::Value = serde_json::from_slice(&review.stdout).unwrap();
-    assert_eq!(scan_value["schema_version"], "2");
-    assert_eq!(review_value["schema_version"], "2");
-}
-
-#[test]
 fn cli_fail_on_returns_exit_code_2() {
     let dir = temp_dir("fail-on");
     write(&dir, "secrets.txt", "password = \"prod-123456\"\n");
@@ -162,67 +128,6 @@ fn cli_summary_only_json_empties_files() {
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(value["metadata"]["summary_only"], true);
     assert_eq!(value["files"].as_array().unwrap().len(), 0);
-}
-
-#[test]
-fn cli_profiles_list_and_show_work() {
-    let dir = temp_dir("profiles-cmds");
-    let profile_dir = dir.join(".dn/profiles");
-    fs::create_dir_all(&profile_dir).unwrap();
-    fs::write(profile_dir.join("custom.toml"), "name = \"custom\"\n").unwrap();
-
-    let list = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args(["profiles", "list", dir.to_str().unwrap(), "--json"])
-        .output()
-        .unwrap();
-    assert!(list.status.success());
-    let list_text = String::from_utf8(list.stdout).unwrap();
-    assert!(list_text.contains("custom"));
-    assert!(list_text.contains("file:"));
-
-    let show = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "profiles",
-            "show",
-            "custom",
-            dir.to_str().unwrap(),
-            "--json",
-        ])
-        .output()
-        .unwrap();
-    assert!(show.status.success());
-    let value: serde_json::Value = serde_json::from_slice(&show.stdout).unwrap();
-    assert_eq!(value["profile"]["name"], "custom");
-}
-
-#[test]
-fn cli_validate_profile_and_doctor_work() {
-    let dir = temp_dir("validate-profile");
-    let profile_dir = dir.join(".dn/profiles");
-    fs::create_dir_all(&profile_dir).unwrap();
-    let profile_path = profile_dir.join("custom.toml");
-    fs::write(&profile_path, "name = \"custom\"\n").unwrap();
-
-    let validate = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "validate-profile",
-            profile_path.to_str().unwrap(),
-            dir.to_str().unwrap(),
-            "--json",
-        ])
-        .output()
-        .unwrap();
-    assert!(validate.status.success());
-    let validate_value: serde_json::Value = serde_json::from_slice(&validate.stdout).unwrap();
-    assert_eq!(validate_value["valid"], true);
-
-    let doctor = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args(["doctor", dir.to_str().unwrap(), "--json"])
-        .output()
-        .unwrap();
-    assert!(doctor.status.success());
-    let doctor_value: serde_json::Value = serde_json::from_slice(&doctor.stdout).unwrap();
-    assert!(doctor_value["diagnostics"].is_array());
 }
 
 #[test]
@@ -395,52 +300,24 @@ fn cli_rules_lists_registry() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("debug-print"));
-    assert!(text.contains("wildcard-import"));
+    let rules: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rules = rules.as_array().unwrap();
+    assert!(rules.iter().any(|rule| rule["name"] == "debug-print"));
+    assert!(rules.iter().any(|rule| rule["name"] == "wildcard-import"));
+    assert!(rules.iter().all(|rule| rule["supports_fix"] == false));
 }
 
 #[test]
-fn cli_fix_dry_run_reports_fixable_files() {
-    let dir = temp_dir("fix-dry-run");
-    write(&dir, "main.py", "print('debug')\n# TODO: remove\n");
-    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "fix",
-            dir.to_str().unwrap(),
-            "--profile",
-            "quick",
-            "--json",
-            "--dry-run",
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("main.py"));
-    assert!(text.contains("dry_run"));
-}
-
-#[test]
-fn cli_fix_applies_additional_safe_cleanup_rules() {
-    let dir = temp_dir("fix-expanded");
-    write(
-        &dir,
-        "sample.py",
-        "from pkg import *\n# if (flag) { doThing(); }\nprint('debug')\n",
-    );
-
-    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args(["fix", dir.to_str().unwrap(), "--profile", "quick", "--json"])
-        .output()
-        .unwrap();
-
-    assert!(output.status.success());
-    let updated = fs::read_to_string(dir.join("sample.py")).unwrap();
-    assert!(
-        updated.contains("REVIEW: replace wildcard import")
-            || !updated.contains("from pkg import *")
-    );
-    assert!(!updated.contains("# if (flag) { doThing(); }"));
-    assert!(!updated.contains("print('debug')"));
+fn cli_rejects_obsolete_commands_without_modifying_files() {
+    let dir = temp_dir("removed-commands");
+    let original = "print('debug')\n";
+    write(&dir, "sample.py", original);
+    for command in ["review", "fix", "doctor", "profiles", "validate-profile"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+            .args([command, dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{command} should be rejected");
+        assert_eq!(fs::read_to_string(dir.join("sample.py")).unwrap(), original);
+    }
 }

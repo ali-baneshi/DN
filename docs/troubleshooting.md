@@ -10,10 +10,10 @@ cargo run -p dn-cli -- scan . --profile quick
 
 If using a local profile, ensure the file is under `<root>/.dn/profiles/<name>.toml|yml|yaml`.
 
-If you are building a new custom profile, start from `examples/profiles/` and validate it before scanning:
+If you are building a new custom profile, start from `examples/profiles/` and scan with it:
 
 ```bash
-dn-cli validate-profile examples/profiles/ci-fast.toml .
+dn-cli scan . --profile examples/profiles/ci-fast.toml
 ```
 
 ## Too many false positives
@@ -37,15 +37,10 @@ dn-cli validate-profile examples/profiles/ci-fast.toml .
 - use `--content` if previews are needed
 - avoid `--summary-only` if you want full `files` entries
 
-## `doctor` reports warnings
-
-- `doctor` is intentionally advisory for missing local or example profiles
-
 ## `--fail-on` behavior surprises me
 
 - exit code `2` means scan succeeded but findings crossed the configured threshold
 - exit code `1` means scan or configuration failed
-- exit code `3` is reserved for `doctor` and `validate-profile`
 
 ## `--content` leaks sensitive text
 

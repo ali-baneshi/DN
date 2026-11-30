@@ -24,7 +24,7 @@ Use trusted local fixtures when testing profile behavior; avoid loading unknown 
 - CLI quick smoke checks:
   - `cargo run -p dn-cli -- scan . --profile quick`
   - `cargo run -p dn-cli -- scan . --profile security --json`
-- `cargo run -p dn-cli -- review . --profile architecture --markdown`
+- `cargo run -p dn-cli -- scan . --profile architecture --markdown`
 - `cargo run -p dn-cli -- scan . --profile security --json --content`
 - `cargo run -p dn-cli -- scan . --profile my-security --hidden`
 - `docker build -t dn-kernel -f docker/Dockerfile .`
@@ -44,7 +44,7 @@ CLI/runtime validation from source first; this is an infrastructural limitation,
 - `cargo test --workspace`
 - `cargo run -p dn-cli -- scan . --profile quick --json`
 - `cargo run -p dn-cli -- scan . --profile security --markdown`
-- `cargo run -p dn-cli -- review . --profile architecture --json`
+- `cargo run -p dn-cli -- scan . --profile architecture --json`
 - `rg -n "unknown profile|Docker readiness|TLS" README.md docs/*.md` (quick docs-path consistency check).
 - `CHANGELOG.md` updated for user-visible changes
 - docs and command examples reviewed for behavior alignment

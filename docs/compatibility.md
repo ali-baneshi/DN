@@ -25,8 +25,7 @@ Rules:
 
 - `0`: success
 - `1`: runtime/config failure
-- `2`: threshold reached with `--fail-on`
-- `3`: doctor/validate-profile failure
+- `2`: threshold reached with `--fail-on`, or argument parsing failed
 
 ## Stable change policy
 

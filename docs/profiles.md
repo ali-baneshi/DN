@@ -11,7 +11,7 @@ Profiles are resolved in this order:
 2. scan-root local profile at `<root>/.dn/profiles/<name>.toml|yml|yaml`
 3. built-in profile
 
-`<root>` is the first argument of `scan` or `review`.
+`<root>` is the first argument of `scan`.
 
 ## Built-in profiles
 
@@ -87,9 +87,8 @@ Fastest path for a team-specific profile:
 
 1. copy the closest file from `examples/profiles/`
 2. place it at `<scan-root>/.dn/profiles/<name>.toml`
-3. run `dn-cli validate-profile <path> <root>`
-4. run `dn-cli profiles show <name> <root> --json`
-5. tune rules and limits based on the repository
+3. run `dn-cli scan <root> --profile <name> --json`
+4. tune rules and limits based on the repository
 
 In practice:
 

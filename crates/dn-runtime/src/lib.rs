@@ -245,43 +245,8 @@ pub enum ProfileSource {
     Loaded(PathBuf),
 }
 
-pub fn registered_rule_names() -> Vec<&'static str> {
-    rules::registered_rule_names()
-}
-
 pub fn rule_specs() -> &'static [rules::RuleSpec] {
     rules::rule_specs()
-}
-
-pub fn apply_safe_fixes(content: &str, fixes: &[rules::RuleFix]) -> String {
-    rules::apply_safe_fixes(content, fixes)
-}
-
-pub fn available_profile_entries(root: &Path) -> Vec<(String, String)> {
-    let profile_dir = root.join(".dn/profiles");
-    available_profiles(root)
-        .into_iter()
-        .map(|name| {
-            let source = profile_path_candidates(&profile_dir, &name)
-                .into_iter()
-                .find(|path| path.exists())
-                .map(|path| format!("file:{}", path.display()))
-                .unwrap_or_else(|| "builtin".to_string());
-            (name, source)
-        })
-        .collect()
-}
-
-pub fn effective_profile(
-    name_or_path: &str,
-    root: &Path,
-) -> Result<(EffectiveProfile, String, Vec<Diagnostic>)> {
-    let (profile, source) = load_profile(name_or_path, root)?;
-    let source_label = match source {
-        ProfileSource::Builtin => "builtin".to_string(),
-        ProfileSource::Loaded(path) => format!("file:{}", path.display()),
-    };
-    Ok((profile.to_effective(), source_label, Vec::new()))
 }
 
 fn default_max_file_size() -> u64 {
@@ -1127,7 +1092,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     &content,
                 )
                 .into_iter()
-                .map(|rule_match| rule_match.finding)
                 .filter(|finding| {
                     profile.rules_enabled(&finding.rule)
                         && (!options.fast

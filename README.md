@@ -125,7 +125,7 @@ The rules use simple text patterns and can report prose or placeholders as findi
 
 The Rust runtime includes a built-in multi-language rule registry for Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash.
 
-The current registry now includes 19 built-in deterministic rules spanning maintainability, modernization, reliability, and security use cases, with safe autofix support reserved for the narrowest low-risk cases.
+The registry includes 19 deterministic rules spanning maintainability, modernization, reliability, and security. The CLI does not modify scanned files.
 
 ## Current status
 
@@ -160,14 +160,7 @@ dn-cli scan . --profile quick
 ```bash
 dn-cli scan . --profile quick
 dn-cli scan . --profile security --json --fail-on medium
-dn-cli review . --profile architecture --markdown --content
-dn-cli profiles list . --json
-dn-cli profiles show quick . --json
-dn-cli validate-profile examples/profiles/my-security.toml . --json
-dn-cli doctor . --json
 dn-cli rules --json
-dn-cli fix . --profile quick --dry-run --json
-sh tests/c/run.sh
 ```
 
 ## Command surface
@@ -175,21 +168,16 @@ sh tests/c/run.sh
 Primary commands:
 
 - `scan <path>`
-- `review <path>`
-- `profiles list <root>`
-- `profiles show <name-or-path> <root>`
-- `validate-profile <path> <root>`
-- `doctor <root>`
 - `rules`
-- `fix <path>`
 
-Useful flags for `scan` and `review`:
+Useful flags for `scan`:
 
 - `--profile <name|path>`
 - `--json`
 - `--markdown`
 - `--content`
 - `--hidden`
+- `--fast`
 - `--fail-on <none|info|low|medium|high|critical>`
 - `--summary-only`
 - `--strict-integrations`
@@ -201,8 +189,7 @@ Useful flags for `scan` and `review`:
 
 - `0`: command succeeded and quality threshold was not tripped
 - `1`: runtime, configuration, or scan execution failure
-- `2`: scan succeeded but `--fail-on` threshold was reached
-- `3`: `validate-profile` or `doctor` detected a command-level failure
+- `2`: a threshold was reached or argument parsing failed
 
 ## JSON schema v2
 
@@ -275,9 +262,8 @@ Fastest path for a repository-specific profile:
 
 1. copy the closest file from `examples/profiles/`
 2. place it at `<scan-root>/.dn/profiles/<name>.toml`
-3. run `dn-cli validate-profile <path> <root>`
-4. run `dn-cli profiles show <name> <root> --json`
-5. tune suspicious triggers, limits, and integration settings for your repository
+3. run `dn-cli scan <scan-root> --profile <name> --json`
+4. tune rules and limits for your repository
 
 Rule of thumb:
 
@@ -302,25 +288,11 @@ For deeper detail, see `docs/threat-model.md`.
 Install from the local source tree with `cargo install --path apps/dn-cli`.
 The remaining packaging scaffolding is not covered by the installation check.
 
-## Safe autofix
-
-`dn-cli fix <path>` is intentionally conservative. In this version it supports low-risk cleanup for:
-
-- `todo-comment`
-- `debug-print`
-- `commented-out-code`
-- `wildcard-import` (rewritten as a review marker rather than silently expanded)
-
-The deliberately small fix surface is a safety choice: rules that could change behavior, semantics, or incident visibility remain report-only until they can be proven safe across languages and repository styles.
-
-Use `--dry-run` first to preview changes.
-
 ## Current limitations and non-goals
 
 You should be aware of these boundaries when adopting `dn-kernel`:
 
 - rule coverage is intentionally small and explicit, not exhaustive
-- suspicious trigger quality still depends on profile tuning for your repository
 - `dn-kernel` should complement, not replace, specialized security tooling
 
 ## CI and automation use
@@ -347,7 +319,6 @@ Core docs:
 - `docs/threat-model.md`
 - `docs/development.md`
 - `docs/action.md`
-- `docs/fixes.md`
 - `docs/distribution.md`
 
 Project process and metadata:

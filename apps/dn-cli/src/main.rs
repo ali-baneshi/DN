@@ -1,13 +1,9 @@
-use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use dn_runtime::{
-    apply_safe_fixes, available_profile_entries, available_profiles, effective_profile,
-    registered_rule_names, rule_specs, scan_repository, Diagnostic, OutputFormat, ScanOptions,
-};
+use dn_runtime::{available_profiles, rule_specs, scan_repository, OutputFormat, ScanOptions};
 
 #[derive(Parser, Debug)]
 #[command(name = "dn-cli")]
@@ -22,16 +18,6 @@ struct Cli {
 enum Commands {
     /// Scan a repository path and emit a repository review.
     Scan(ScanCommand),
-    /// Review is a first-class alias for scan.
-    Review(ScanCommand),
-    /// Inspect built-in and local profiles.
-    Profiles(ProfileCommands),
-    /// Validate a profile file.
-    ValidateProfile(ValidateProfileCommand),
-    /// Run lightweight environment and integration checks.
-    Doctor(DoctorCommand),
-    /// Apply safe automatic fixes for a subset of deterministic rules.
-    Fix(FixCommand),
     /// Inspect the built-in deterministic rule registry.
     Rules(RulesCommand),
 }
@@ -61,60 +47,6 @@ struct ScanCommand {
     #[arg(long)]
     #[arg(value_parser = parse_positive_usize)]
     max_files: Option<usize>,
-}
-
-#[derive(Subcommand, Debug)]
-enum ProfileSubcommands {
-    List {
-        #[arg(long)]
-        json: bool,
-        #[arg(default_value = ".")]
-        root: String,
-    },
-    Show {
-        name_or_path: String,
-        #[arg(long)]
-        json: bool,
-        #[arg(default_value = ".")]
-        root: String,
-    },
-}
-
-#[derive(Args, Debug)]
-struct ProfileCommands {
-    #[command(subcommand)]
-    command: ProfileSubcommands,
-}
-
-#[derive(Args, Debug)]
-struct ValidateProfileCommand {
-    path: String,
-    #[arg(long)]
-    json: bool,
-    #[arg(default_value = ".")]
-    root: String,
-}
-
-#[derive(Args, Debug)]
-struct DoctorCommand {
-    #[arg(long)]
-    json: bool,
-    #[arg(default_value = ".")]
-    root: String,
-}
-
-#[derive(Args, Debug, Clone)]
-struct FixCommand {
-    /// Path to scan and fix
-    path: String,
-    #[arg(long, default_value = "quick")]
-    profile: String,
-    #[arg(long)]
-    hidden: bool,
-    #[arg(long)]
-    json: bool,
-    #[arg(long)]
-    dry_run: bool,
 }
 
 #[derive(Args, Debug)]
@@ -272,7 +204,7 @@ fn severity_triggered(report: &dn_runtime::ScanReport, threshold: FailOnSeverity
         } >= rank)
 }
 
-fn run_scan(_command_name: &str, command: ScanCommand) {
+fn run_scan(command: ScanCommand) {
     let output_format = if command.json {
         OutputFormat::Json
     } else if command.markdown {
@@ -330,157 +262,6 @@ fn print_json(value: &serde_json::Value) {
     );
 }
 
-fn run_profile_list(root: &str, json: bool) {
-    let names = available_profile_entries(Path::new(root));
-    if json {
-        let payload: Vec<_> = names
-            .into_iter()
-            .map(|(name, source)| serde_json::json!({"name": name, "source": source}))
-            .collect();
-        print_json(&serde_json::json!(payload));
-        return;
-    }
-    for (name, source) in names {
-        println!("{name}\t{source}");
-    }
-}
-
-fn run_profile_show(root: &str, name_or_path: &str, json: bool) {
-    match effective_profile(name_or_path, Path::new(root)) {
-        Ok((profile, source, diagnostics)) => {
-            if json {
-                print_json(
-                    &serde_json::json!({"source": source, "profile": profile, "diagnostics": diagnostics}),
-                );
-            } else {
-                println!("source={source}");
-                println!("name={}", profile.name);
-                println!("description={}", profile.description);
-                println!("include_hidden={}", profile.include_hidden);
-                for diagnostic in diagnostics {
-                    println!(
-                        "diagnostic={} [{}:{}] {}",
-                        diagnostic.level, diagnostic.source, diagnostic.code, diagnostic.message
-                    );
-                }
-            }
-        }
-        Err(err) => {
-            eprintln!("error: {err}");
-            process::exit(3);
-        }
-    }
-}
-
-fn run_validate_profile(command: ValidateProfileCommand) {
-    let path = PathBuf::from(&command.path);
-    if !path.exists() {
-        eprintln!("error: profile path does not exist: {}", path.display());
-        process::exit(3);
-    }
-    match effective_profile(&command.path, Path::new(&command.root)) {
-        Ok((profile, source, diagnostics)) => {
-            if command.json {
-                print_json(
-                    &serde_json::json!({"valid": true, "source": source, "profile": profile, "diagnostics": diagnostics}),
-                );
-            } else {
-                println!("valid=true");
-                println!("source={source}");
-                println!("profile={}", profile.name);
-                for diagnostic in diagnostics {
-                    println!(
-                        "diagnostic={} [{}:{}] {}",
-                        diagnostic.level, diagnostic.source, diagnostic.code, diagnostic.message
-                    );
-                }
-            }
-        }
-        Err(err) => {
-            if command.json {
-                print_json(&serde_json::json!({"valid": false, "error": err.to_string()}));
-            } else {
-                eprintln!("error: {err}");
-            }
-            process::exit(3);
-        }
-    }
-}
-
-fn doctor_profile_examples(root: &Path) -> Diagnostic {
-    let examples_dir = root.join("examples/profiles");
-    let count = std::fs::read_dir(&examples_dir)
-        .ok()
-        .into_iter()
-        .flat_map(|entries| entries.filter_map(Result::ok))
-        .filter(|entry| {
-            entry
-                .path()
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| matches!(ext, "toml" | "yml" | "yaml"))
-        })
-        .count();
-
-    if count == 0 {
-        Diagnostic {
-            level: "warning".to_string(),
-            source: "doctor".to_string(),
-            code: "profile-examples-missing".to_string(),
-            message: "tracked example profiles were not found".to_string(),
-            path: Some(examples_dir.display().to_string()),
-        }
-    } else {
-        Diagnostic {
-            level: "info".to_string(),
-            source: "doctor".to_string(),
-            code: "profile-examples-found".to_string(),
-            message: format!("found {count} tracked example profile(s) for customization"),
-            path: Some(examples_dir.display().to_string()),
-        }
-    }
-}
-
-fn run_doctor(command: DoctorCommand) {
-    let root = Path::new(&command.root);
-    let mut diagnostics = Vec::new();
-    diagnostics.push(doctor_profile_examples(root));
-    let profile_dir = root.join(".dn/profiles");
-    diagnostics.push(Diagnostic {
-        level: if profile_dir.exists() {
-            "info".to_string()
-        } else {
-            "warning".to_string()
-        },
-        source: "doctor".to_string(),
-        code: "profile-dir".to_string(),
-        message: if profile_dir.exists() {
-            "local profile directory is present".to_string()
-        } else {
-            "local profile directory is absent".to_string()
-        },
-        path: Some(profile_dir.display().to_string()),
-    });
-    let has_errors = diagnostics.iter().any(|d| d.level == "error");
-    let warnings = diagnostics.iter().filter(|d| d.level == "warning").count();
-    if command.json {
-        print_json(&serde_json::json!({
-            "status": if has_errors { "failing" } else if warnings > 0 { "warning" } else { "ok" },
-            "diagnostics": diagnostics
-        }));
-    } else {
-        for diagnostic in &diagnostics {
-            println!(
-                "{} [{}:{}] {}",
-                diagnostic.level, diagnostic.source, diagnostic.code, diagnostic.message
-            );
-        }
-    }
-    if has_errors {
-        process::exit(3);
-    }
-}
-
 fn run_rules(json: bool) {
     if json {
         let payload: Vec<_> = rule_specs()
@@ -507,128 +288,12 @@ fn run_rules(json: bool) {
     }
 }
 
-fn run_fix(command: FixCommand) {
-    let options = ScanOptions {
-        profile_name: command.profile.clone(),
-        include_hidden: command.hidden,
-        include_content: false,
-        max_files: 10_000,
-        summary_only: false,
-        fast: true,
-        format: OutputFormat::Json,
-    };
-
-    let outcome = match scan_repository(&command.path, &options) {
-        Ok(report) => report,
-        Err(err) => {
-            eprintln!("error: {err}");
-            process::exit(1);
-        }
-    };
-
-    let root = Path::new(&command.path);
-    let fixable = [
-        "todo-comment",
-        "debug-print",
-        "commented-out-code",
-        "wildcard-import",
-    ];
-    let mut applied = Vec::new();
-
-    let mut files_to_fix = Vec::new();
-    for file in &outcome.files {
-        let abs = root.join(&file.path);
-        if let Ok(original) = fs::read_to_string(&abs) {
-            let matches = dn_runtime::rules::analyze_registered_rules(&file.path, None, &original);
-            if matches
-                .iter()
-                .any(|rule_match| fixable.contains(&rule_match.finding.rule.as_str()))
-            {
-                files_to_fix.push((file.path.clone(), original, matches));
-            }
-        }
-    }
-
-    for (path, original, matches) in files_to_fix {
-        let target_fixes: Vec<_> = matches
-            .into_iter()
-            .filter(|finding| fixable.contains(&finding.finding.rule.as_str()))
-            .filter_map(|finding| {
-                let line = finding.finding.line?;
-                let replacement = match finding.finding.rule.as_str() {
-                    "todo-comment" | "debug-print" | "commented-out-code" => String::new(),
-                    "wildcard-import" => format!(
-                        "// REVIEW: replace wildcard import with explicit imports (line {})",
-                        line
-                    ),
-                    _ => return None,
-                };
-                Some(dn_runtime::rules::RuleFix {
-                    line,
-                    replacement,
-                    description: format!("Auto-fix {}", finding.finding.rule),
-                })
-            })
-            .collect();
-
-        if target_fixes.is_empty() {
-            continue;
-        }
-
-        let fixed = apply_safe_fixes(&original, &target_fixes);
-        if !command.dry_run {
-            if let Err(err) = fs::write(root.join(&path), fixed.as_bytes()) {
-                eprintln!(
-                    "error: failed to write {}: {err}",
-                    root.join(&path).display()
-                );
-                process::exit(1);
-            }
-        }
-        applied.push(serde_json::json!({
-            "path": path,
-            "fixes": target_fixes.len()
-        }));
-    }
-
-    if command.json {
-        print_json(&serde_json::json!({
-            "applied": applied,
-            "dry_run": command.dry_run,
-            "fixable_rules": registered_rule_names().into_iter().filter(|name| fixable.contains(name)).collect::<Vec<_>>()
-        }));
-    } else {
-        for item in &applied {
-            println!(
-                "fixed={} count={}",
-                item["path"].as_str().unwrap_or(""),
-                item["fixes"].as_u64().unwrap_or(0)
-            );
-        }
-        if command.dry_run {
-            println!("dry_run=true");
-        }
-    }
-}
-
 fn main() {
     let cli = Cli::parse();
     let _ = std::io::stdout().lock().flush();
 
     match cli.command {
-        Commands::Scan(command) => run_scan("scan", command),
-        Commands::Review(command) => run_scan("review", command),
-        Commands::Profiles(ProfileCommands { command }) => match command {
-            ProfileSubcommands::List { json, root } => run_profile_list(&root, json),
-            ProfileSubcommands::Show {
-                name_or_path,
-                json,
-                root,
-            } => run_profile_show(&root, &name_or_path, json),
-        },
-        Commands::ValidateProfile(command) => run_validate_profile(command),
-        Commands::Doctor(command) => run_doctor(command),
-        Commands::Fix(command) => run_fix(command),
+        Commands::Scan(command) => run_scan(command),
         Commands::Rules(command) => run_rules(command.json),
     }
 }

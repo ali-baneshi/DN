@@ -1,18 +1,5 @@
 use crate::Finding;
 
-#[derive(Debug, Clone)]
-pub struct RuleFix {
-    pub line: u32,
-    pub replacement: String,
-    pub description: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct RuleMatch {
-    pub finding: Finding,
-    pub fix: Option<RuleFix>,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct RuleSpec {
     pub name: &'static str,
@@ -28,7 +15,7 @@ pub const RULE_REGISTRY: &[RuleSpec] = &[
         severity: "info",
         category: "maintainability",
         summary: "TODO marker left in comments",
-        supports_fix: true,
+        supports_fix: false,
     },
     RuleSpec {
         name: "unsafe-usage",
@@ -77,21 +64,21 @@ pub const RULE_REGISTRY: &[RuleSpec] = &[
         severity: "low",
         category: "maintainability",
         summary: "Debug print statement left in repository code",
-        supports_fix: true,
+        supports_fix: false,
     },
     RuleSpec {
         name: "commented-out-code",
         severity: "low",
         category: "maintainability",
         summary: "Comment appears to contain disabled code",
-        supports_fix: true,
+        supports_fix: false,
     },
     RuleSpec {
         name: "wildcard-import",
         severity: "medium",
         category: "maintainability",
         summary: "Wildcard import detected",
-        supports_fix: true,
+        supports_fix: false,
     },
     RuleSpec {
         name: "empty-error-handler",
@@ -158,31 +145,22 @@ pub const RULE_REGISTRY: &[RuleSpec] = &[
     },
 ];
 
-fn push(
-    matches: &mut Vec<RuleMatch>,
-    rule: &str,
-    message: String,
-    line: Option<u32>,
-    fix: Option<RuleFix>,
-) {
+fn push(matches: &mut Vec<Finding>, rule: &str, message: String, line: Option<u32>) {
     let spec = RULE_REGISTRY
         .iter()
         .find(|spec| spec.name == rule)
         .expect("detectors must use a registered rule");
-    matches.push(RuleMatch {
-        finding: Finding {
-            rule: rule.to_string(),
-            severity: spec.severity.to_string(),
-            message,
-            category: Some(spec.category.to_string()),
-            line,
-            source: Some("rule-registry".to_string()),
-        },
-        fix,
+    matches.push(Finding {
+        rule: rule.to_string(),
+        severity: spec.severity.to_string(),
+        message,
+        category: Some(spec.category.to_string()),
+        line,
+        source: Some("rule-registry".to_string()),
     });
 }
 
-fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (index, line) in lines.iter().enumerate() {
         let number = Some((index + 1) as u32);
         let lower = line.to_lowercase();
@@ -192,7 +170,6 @@ fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<
                 "todo-comment",
                 "TODO marker found in file content".to_string(),
                 number,
-                None,
             );
         }
         if line.contains("unsafe") {
@@ -201,7 +178,6 @@ fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<
                 "unsafe-usage",
                 "Possible unsafe usage detected".to_string(),
                 number,
-                None,
             );
         }
         if lower.contains("password") || lower.contains("secret") {
@@ -210,7 +186,6 @@ fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<
                 "possible-secret",
                 "Possible secret or sensitive value text detected".to_string(),
                 number,
-                None,
             );
         }
         if lower.contains("api_key") || lower.contains("token") || lower.contains("password") {
@@ -219,7 +194,6 @@ fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<
                 "hardcoded-value",
                 "Possible hardcoded credential-like token detected".to_string(),
                 number,
-                None,
             );
         }
     }
@@ -229,12 +203,11 @@ fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<
             "large-file",
             "Large file snippet may hide complexity/quality issues".to_string(),
             None,
-            None,
         );
     }
 }
 
-fn detect_comment_code_smell(lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_comment_code_smell(lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         let is_comment = trimmed.starts_with("//")
@@ -255,17 +228,12 @@ fn detect_comment_code_smell(lines: &[&str], matches: &mut Vec<RuleMatch>) {
                 "commented-out-code",
                 "Comment appears to contain disabled code".to_string(),
                 Some((idx + 1) as u32),
-                Some(RuleFix {
-                    line: (idx + 1) as u32,
-                    replacement: String::new(),
-                    description: "Remove commented-out code line".to_string(),
-                }),
             );
         }
     }
 }
 
-fn detect_debug_prints(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_debug_prints(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     let patterns = match language {
         "rust" => &["dbg!", "println!"][..],
         "python" => &["print("][..],
@@ -280,23 +248,17 @@ fn detect_debug_prints(language: &str, lines: &[&str], matches: &mut Vec<RuleMat
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         if patterns.iter().any(|p| trimmed.starts_with(p)) {
-            let fix = Some(RuleFix {
-                line: (idx + 1) as u32,
-                replacement: String::new(),
-                description: "Remove leftover debug print statement".to_string(),
-            });
             push(
                 matches,
                 "debug-print",
                 "Debug print statement left in code".to_string(),
                 Some((idx + 1) as u32),
-                fix,
             );
         }
     }
 }
 
-fn detect_wildcard_imports(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_wildcard_imports(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         let matched = match language {
@@ -312,20 +274,12 @@ fn detect_wildcard_imports(language: &str, lines: &[&str], matches: &mut Vec<Rul
                 "wildcard-import",
                 "Wildcard import detected".to_string(),
                 Some((idx + 1) as u32),
-                Some(RuleFix {
-                    line: (idx + 1) as u32,
-                    replacement: format!(
-                        "{} // REVIEW: replace wildcard import with explicit imports",
-                        trimmed
-                    ),
-                    description: "Annotate wildcard import for explicit follow-up".to_string(),
-                }),
             );
         }
     }
 }
 
-fn detect_deprecated_markers(lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_deprecated_markers(lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         if lower.contains("deprecated") {
@@ -334,7 +288,6 @@ fn detect_deprecated_markers(lines: &[&str], matches: &mut Vec<RuleMatch>) {
                 "deprecated-api",
                 "Deprecated marker or API usage detected".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
@@ -397,7 +350,7 @@ fn looks_like_empty_block(lines: &[&str], start: usize) -> bool {
     false
 }
 
-fn detect_empty_error_handlers(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_empty_error_handlers(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         let is_handler = match language {
@@ -430,13 +383,12 @@ fn detect_empty_error_handlers(language: &str, lines: &[&str], matches: &mut Vec
                 "empty-error-handler",
                 "Error handling block is empty and suppresses failures".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_weak_hash_usage(lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_weak_hash_usage(lines: &[&str], matches: &mut Vec<Finding>) {
     let patterns = [
         "md5",
         "sha1",
@@ -456,13 +408,12 @@ fn detect_weak_hash_usage(lines: &[&str], matches: &mut Vec<RuleMatch>) {
                 "weak-hash-usage",
                 "Weak hash primitive detected; prefer a modern password hashing or SHA-256+ primitive".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_insecure_random(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_insecure_random(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         let matched = match language {
@@ -515,13 +466,12 @@ fn detect_insecure_random(language: &str, lines: &[&str], matches: &mut Vec<Rule
                 "insecure-random",
                 "Non-cryptographic randomness appears to generate a sensitive value".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_shell_command_concat(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_shell_command_concat(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         let matched = match language {
@@ -563,13 +513,12 @@ fn detect_shell_command_concat(language: &str, lines: &[&str], matches: &mut Vec
                 "shell-command-concatenation",
                 "Shell command is constructed dynamically; prefer argument arrays or strict escaping".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_network_without_timeout(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_network_without_timeout(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         let matched = match language {
@@ -620,13 +569,12 @@ fn detect_network_without_timeout(language: &str, lines: &[&str], matches: &mut 
                 "network-without-timeout",
                 "Network call lacks an explicit timeout and may hang indefinitely".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_sql_string_concat(lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_sql_string_concat(lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         if (lower.contains("select ")
@@ -644,13 +592,12 @@ fn detect_sql_string_concat(lines: &[&str], matches: &mut Vec<RuleMatch>) {
                 "SQL query appears to be assembled dynamically; prefer parameterized queries"
                     .to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_path_traversal_join(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_path_traversal_join(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         let matched = match language {
@@ -715,13 +662,12 @@ fn detect_path_traversal_join(language: &str, lines: &[&str], matches: &mut Vec<
                 "Path uses request-derived input; validate and normalize before filesystem access"
                     .to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_dangerous_deserialization(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_dangerous_deserialization(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let lower = line.to_lowercase();
         let matched = match language {
@@ -743,13 +689,12 @@ fn detect_dangerous_deserialization(language: &str, lines: &[&str], matches: &mu
                 "Unsafe deserialization primitive detected on potentially untrusted data"
                     .to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_assert_or_panic(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_assert_or_panic(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         let matched = match language {
@@ -776,13 +721,12 @@ fn detect_assert_or_panic(language: &str, lines: &[&str], matches: &mut Vec<Rule
                 "assert-or-panic-in-production",
                 "Assertion-style failure remains in repository code; confirm it is intended for production".to_string(),
                 Some((idx + 1) as u32),
-                None,
             );
         }
     }
 }
 
-fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<Finding>) {
     let function_markers = match language {
         "rust" => &["fn "][..],
         "python" => &["def "][..],
@@ -824,7 +768,6 @@ fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<RuleM
                                 "hard-to-read-function",
                                 format!("Function spans {len} lines; consider splitting for readability"),
                                 Some((start + 1) as u32),
-                                None,
                             );
                         }
                         current_start = None;
@@ -844,7 +787,6 @@ fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<RuleM
                                 "Function spans {len} lines; consider splitting for readability"
                             ),
                             Some((start + 1) as u32),
-                            None,
                         );
                     }
                     current_start = None;
@@ -862,11 +804,7 @@ pub fn rule_specs() -> &'static [RuleSpec] {
     RULE_REGISTRY
 }
 
-pub fn analyze_registered_rules(
-    path: &str,
-    language: Option<&str>,
-    content: &str,
-) -> Vec<RuleMatch> {
+pub fn analyze_registered_rules(path: &str, language: Option<&str>, content: &str) -> Vec<Finding> {
     let ext_language = language
         .or_else(|| {
             std::path::Path::new(path)
@@ -908,27 +846,6 @@ pub fn analyze_registered_rules(
     matches
 }
 
-pub fn apply_safe_fixes(content: &str, fixes: &[RuleFix]) -> String {
-    let mut lines: Vec<String> = content.lines().map(|line| line.to_string()).collect();
-    let mut ordered = fixes.to_vec();
-    ordered.sort_by_key(|fix| std::cmp::Reverse(fix.line));
-    for fix in ordered {
-        let index = fix.line.saturating_sub(1) as usize;
-        if index < lines.len() {
-            if fix.replacement.is_empty() {
-                lines.remove(index);
-            } else {
-                lines[index] = fix.replacement;
-            }
-        }
-    }
-    let mut out = lines.join("\n");
-    if content.ends_with('\n') {
-        out.push('\n');
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::{analyze_registered_rules, registered_rule_names};
@@ -936,7 +853,7 @@ mod tests {
     fn rules_for(path: &str, language: Option<&str>, content: &str) -> Vec<String> {
         analyze_registered_rules(path, language, content)
             .into_iter()
-            .map(|rule_match| rule_match.finding.rule)
+            .map(|finding| finding.rule)
             .collect()
     }
 
