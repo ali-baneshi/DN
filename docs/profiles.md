@@ -1,7 +1,7 @@
 # Profiles
 
 `dn-kernel` uses profile-driven policy to keep scans predictable and team-friendly.
-A profile controls what is scanned, how deep the analysis goes, and whether worker/provider integrations are enabled.
+A profile controls what is scanned, how deep the analysis goes, and whether workers are enabled.
 
 ## Profile sources and discovery
 
@@ -21,7 +21,6 @@ Profiles are resolved in this order:
 - `deep`
 - `performance`
 - `maintainability`
-- `ai-generated-code-review`
 - `legacy-modernization`
 - `pre-merge`
 - `strict`
@@ -35,7 +34,7 @@ If you want a profile that people can adopt quickly in an open-source project, s
 
 - `quick`: fast local sanity check while iterating
 - `pre-merge`: CI-friendly gate with bounded limits
-- `security`: suspicious-pattern review with worker/provider hooks enabled
+- `security`: suspicious-pattern review with worker hooks enabled
 - `production-readiness`: stronger maintainability and safety bias for release prep
 - `kernel-c`: Linux-kernel-oriented C scanning with the C worker enabled
 
@@ -56,7 +55,6 @@ Profiles are TOML or YAML files with these sections:
 - `[file_selection]`
 - `[limits]`
 - `[worker]`
-- `[ai]`
 - `[output]`
 
 ```toml
@@ -84,14 +82,6 @@ max_files = 10_000
 [worker]
 enabled = true
 
-[ai]
-enabled = true
-max_ai_files = 30
-max_content_chars = 1000
-min_severity = "info"
-strict = false
-include_summary_note = true
-provider = { type = "mock", message = "Explain top risks briefly" }
 ```
 
 `include_hidden` is accepted at top-level for compatibility and is equivalent to `file_selection.include_hidden`.
@@ -111,9 +101,8 @@ Fastest path for a team-specific profile:
 
 In practice:
 
-- add more `suspicious_patterns` when you want worker/provider analysis to trigger more often
+- add more `suspicious_patterns` when you want worker analysis to trigger more often
 - reduce `suspicious_patterns` when integrations are firing on too much irrelevant content
-- use `[ai].suspicious_patterns` when provider coverage should differ from worker coverage
 - keep `deterministic_rules` small and explicit for stable CI behavior
 - prefer profile inheritance over duplicating large blocks
 
@@ -129,7 +118,6 @@ A profile is rejected when:
 
 A profile may still be valid but emit diagnostics when:
 
-- `ai.enabled = true` while provider is `disabled`
 - worker analysis is enabled without suspicious patterns
 - non-standard severity strings are normalized
 
@@ -149,19 +137,6 @@ name = "pre-merge-fast"
 inherits = "pre-merge"
 [limits]
 max_files = 2500
-[ai]
-enabled = false
-```
-
-### Strict provider use
-
-```toml
-name = "provider-strict"
-inherits = "security"
-[ai]
-enabled = true
-strict = true
-provider = { type = "mock", message = "Summarize high risk findings only" }
 ```
 
 ### Maintainer-oriented first release pass
@@ -178,7 +153,4 @@ prioritize = ["possible-secret", "hardcoded-value", "unsafe-usage"]
 [worker]
 enabled = true
 
-[ai]
-enabled = true
-provider = { type = "mock", message = "Summarize risky files and likely follow-up checks." }
 ```

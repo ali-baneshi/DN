@@ -21,12 +21,3 @@ max_files = 10_000
 
 [worker]
 enabled = true
-
-[ai]
-enabled = true
-max_ai_files = 30
-max_content_chars = 1000
-min_severity = "info"
-strict = false
-include_summary_note = true
-provider = { type = "mock", message = "Explain top risks briefly" }

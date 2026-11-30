@@ -10,8 +10,3 @@ min_severity = "info"
 
 [worker]
 enabled = true
-
-[ai]
-enabled = true
-max_ai_files = 20
-provider = { type = "mock", message = "Summarize risky files and likely follow-up checks." }

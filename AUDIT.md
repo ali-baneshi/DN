@@ -101,8 +101,9 @@ green. No clean-checkout post-change check is claimed yet.
   findings remain separate until their scheduled removal.
 - The five prior local checks are implemented in the registry
   (`crates/dn-runtime/src/rules.rs:185`). A match now carries its source line;
-  the file-size check remains file-level. Cache version 3 invalidates old
-  version 2 findings (`crates/dn-runtime/src/lib.rs:117`).
+  the file-size check remains file-level. This slice invalidated version 2
+  findings by advancing the cache version to 3 (`git show
+  7adb555:crates/dn-runtime/src/lib.rs | rg SCAN_CACHE_VERSION`).
 - The JSON and Markdown golden changes are limited to line numbers, the
   `rule-registry` source, and ordering of the two high findings: line 2 now
   precedes line 3. A file can now report multiple matches for the same rule
@@ -117,6 +118,22 @@ green. No clean-checkout post-change check is claimed yet.
   warnings`: exit 0. `sh scripts/install-smoke.sh`: `install smoke passed`.
   Source Rust LOC (`rg --files apps crates -g '*.rs' | rg '/src/' | xargs wc
   -l | tail -1`) is 4,913, down 72; `rg -c '^name = ' Cargo.lock` remains 206.
+
+### Slice 3: provider removal
+
+- Mock and Ollama execution and the `reqwest` dependency are removed; `[ai]`
+  profile settings and the AI-only built-in profile are no longer accepted
+  (`crates/dn-runtime/Cargo.toml`, `crates/dn-runtime/src/lib.rs:185`, `git
+  diff --stat 7adb555`). The schema-v2 provider object stays present with
+  `enabled`, `used`, and `strict` false and `mode` set to `disabled`
+  (`crates/dn-runtime/src/lib.rs:1651`, `apps/dn-cli/tests/cli.rs:91`).
+- Cache version 4 rejects prior cached provider findings; the regression test
+  constructs a version 3 provider entry (`crates/dn-runtime/src/lib.rs:1729`).
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D
+  warnings`: exit 0. `cargo test --workspace`: 8 characterization, 21 CLI,
+  and 16 runtime tests passed. `sh scripts/install-smoke.sh`: exit 0.
+- Source Rust LOC is 4,519, down 394; `rg -c '^name = ' Cargo.lock` reports
+  86 packages, down 120 after removal of the HTTP dependency graph.
 
 ### Actual scans
 

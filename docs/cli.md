@@ -46,7 +46,7 @@ List the built-in deterministic rule registry and whether each rule supports `--
 - `--python-worker`: enable Python worker in addition to profile settings
 - `--fail-on <none|info|low|medium|high|critical>`: return exit code `2` when threshold is reached
 - `--summary-only`: keep summary/stats/diagnostics but emit an empty `files` array in JSON
-- `--strict-integrations`: convert provider/worker failures from diagnostics into hard failures
+- `--strict-integrations`: accepted but has no effect
 - `--max-files <n>`: override profile file limit for this run
 - `fix --dry-run`: preview safe autofix candidates without mutating files
 

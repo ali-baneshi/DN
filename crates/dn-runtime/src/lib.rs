@@ -1,8 +1,6 @@
-pub mod provider;
 pub mod rules;
 pub mod worker;
 
-use crate::provider::{AiRequest, ProfileAiConfig, ReviewEngine};
 use crate::worker::registry::WorkerRegistry;
 use anyhow::{anyhow, Context, Result};
 use globset::{Glob, GlobSet, GlobSetBuilder};
@@ -114,7 +112,7 @@ struct ScanCache {
     files: std::collections::HashMap<String, CacheEntry>,
 }
 
-const SCAN_CACHE_VERSION: u32 = 3;
+const SCAN_CACHE_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -199,8 +197,6 @@ pub struct RuntimeProfile {
     #[serde(default)]
     pub worker: WorkerProfileConfig,
     #[serde(default)]
-    pub ai: ProfileAiConfig,
-    #[serde(default)]
     pub output: OutputConfig,
     #[serde(default)]
     pub inherits: Option<String>,
@@ -224,7 +220,6 @@ pub struct EffectiveProfile {
     pub worker_enabled: bool,
     pub worker_timeout_ms: u64,
     pub worker_retries: u32,
-    pub ai: ProfileAiConfig,
     pub include_content_preview: bool,
     pub severity_threshold: String,
 }
@@ -437,7 +432,6 @@ impl Default for RuntimeProfile {
             file_selection: FileSelectionConfig::default(),
             limits: ScanLimits::default(),
             worker: WorkerProfileConfig::default(),
-            ai: ProfileAiConfig::default(),
             output: OutputConfig::default(),
             inherits: None,
             include_hidden: None,
@@ -543,15 +537,6 @@ impl RuntimeProfile {
                     self.worker.retries
                 },
             },
-            ai: if self.ai.enabled || !self.ai.prompt.is_empty() {
-                if self.ai.enabled {
-                    self.ai.clone()
-                } else {
-                    parent.ai.clone()
-                }
-            } else {
-                parent.ai.clone()
-            },
             output: OutputConfig {
                 include_content_preview: if self.output.include_content_preview {
                     true
@@ -586,7 +571,6 @@ impl RuntimeProfile {
             worker_enabled: self.worker.enabled,
             worker_timeout_ms: self.worker.timeout_ms,
             worker_retries: self.worker.retries,
-            ai: self.ai.clone(),
             include_content_preview: self.output.include_content_preview,
             severity_threshold: self.output.severity_threshold.clone(),
         }
@@ -720,10 +704,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 .deterministic_rules
                 .push("possible-secret".to_string());
             profile.rules.suspicious_patterns.push("token".to_string());
-            profile.ai.enabled = true;
-            profile.ai.provider = provider::ProviderConfig::Mock {
-                message: "No security finding by AI in this file snippet".to_string(),
-            };
             profile.worker.enabled = true;
             Some(profile)
         }
@@ -753,11 +733,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 max_file_read_bytes: 64 * 1024,
                 max_total_bytes: 120 * 1024 * 1024,
                 max_files: 20000,
-            },
-            ai: ProfileAiConfig {
-                enabled: true,
-                max_ai_files: 80,
-                ..Default::default()
             },
             ..base
         }),
@@ -849,19 +824,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
             },
             ..base
         }),
-        "ai-generated-code-review" => {
-            let mut p = base;
-            p.name = name.to_string();
-            p.description = "AI-generated code review profile".to_string();
-            p.ai.enabled = true;
-            p.ai.provider = provider::ProviderConfig::Mock {
-                message:
-                    "AI-generated code smell: check for repetitive patterns and naming quality."
-                        .to_string(),
-            };
-            p.worker.enabled = true;
-            Some(p)
-        }
         "legacy-modernization" => Some(RuntimeProfile {
             name: name.to_string(),
             description: "Legacy modernization profile".to_string(),
@@ -903,24 +865,11 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 include_content_preview: true,
                 severity_threshold: "low".to_string(),
             },
-            ai: ProfileAiConfig {
-                enabled: true,
-                max_ai_files: 120,
-                max_content_chars: 8 * 1024,
-                ..Default::default()
-            },
             ..base
         }),
         "educational" => Some(RuntimeProfile {
             name: name.to_string(),
             description: "Educational profile with guidance focus".to_string(),
-            ai: ProfileAiConfig {
-                enabled: true,
-                provider: provider::ProviderConfig::Mock {
-                    message: "Explainability guidance requested by educational profile".to_string(),
-                },
-                ..Default::default()
-            },
             ..base
         }),
         "production-readiness" => Some(RuntimeProfile {
@@ -1272,7 +1221,6 @@ pub fn available_profiles(root: &Path) -> Vec<String> {
         "deep",
         "performance",
         "maintainability",
-        "ai-generated-code-review",
         "legacy-modernization",
         "pre-merge",
         "strict",
@@ -1406,10 +1354,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     } else {
         None
     };
-    let review_engine = ReviewEngine::from_config(&profile.ai);
-
-    let mut ai_files_used = 0usize;
-
     let mut pending_batch_c: Vec<(String, String)> = Vec::new();
     let mut pending_batch_indexes: Vec<usize> = Vec::new();
 
@@ -1575,28 +1519,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     }
                 }
 
-                if profile.ai.enabled
-                    && ai_files_used < profile.ai.max_ai_files
-                    && suspicious
-                    && !options.fast
-                {
-                    match review_engine.analyze_file_if_enabled(
-                        &profile.ai,
-                        AiRequest {
-                            path: rel_path.clone(),
-                            language: detect_language(&path),
-                            content,
-                            summary_profile: profile.name.clone(),
-                        },
-                    ) {
-                        Ok(ai_findings) => {
-                            files[file_index].findings.extend(ai_findings);
-                            ai_files_used += 1;
-                        }
-                        Err(err) => errors.push(format!("ai provider {}: {err}", profile.name)),
-                    }
-                }
-
                 files[file_index].findings.sort_by(|a, b| {
                     severity_rank(normalize_severity(&b.severity))
                         .cmp(&severity_rank(normalize_severity(&a.severity)))
@@ -1727,9 +1649,9 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                 strict: false,
             },
             provider: IntegrationStatus {
-                enabled: profile.ai.enabled,
-                mode: review_engine.provider_name().to_string(),
-                used: profile.ai.enabled,
+                enabled: false,
+                mode: "disabled".to_string(),
+                used: false,
                 strict: false,
             },
         },
@@ -1743,7 +1665,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         },
         root: root_path.to_string_lossy().to_string(),
         profile: profile.name.clone(),
-        provider: format!("{}@{}", review_engine.provider_name(), profile_source),
+        provider: format!("disabled@{}", profile_source),
         worker: worker_summary,
         profile_source: profile_source.clone(),
         files_discovered,
@@ -1801,6 +1723,20 @@ mod tests {
         let (profile, _) = load_profile("quick", Path::new(".")).unwrap();
         assert_eq!(profile.name, "quick");
         assert!(!profile.worker.enabled || profile.limits.max_files > 0);
+    }
+
+    #[test]
+    fn old_provider_cache_is_not_replayed() {
+        let repo = make_tmp_root("old-provider-cache");
+        write_file(
+            &repo,
+            ".dn-cache",
+            r#"{"version":3,"trusted":true,"files":{"sample.py":{"size":1,"modified":0,"content_hash":"old","findings":[{"severity":"high","rule":"mock-ai-review","message":"old"}],"content_preview":null}}}"#,
+        );
+        let cache = load_cache(&repo);
+        assert_eq!(cache.version, SCAN_CACHE_VERSION);
+        assert!(cache.files.is_empty());
+        let _ = fs::remove_dir_all(repo);
     }
 
     #[test]

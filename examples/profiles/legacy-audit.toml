@@ -12,6 +12,3 @@ min_severity = "low"
 max_file_read_bytes = 32_768
 max_total_bytes = 100_000_000
 max_files = 20_000
-
-[ai]
-enabled = false

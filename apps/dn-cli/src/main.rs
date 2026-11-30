@@ -367,7 +367,6 @@ fn run_profile_show(root: &str, name_or_path: &str, json: bool) {
                 println!("description={}", profile.description);
                 println!("include_hidden={}", profile.include_hidden);
                 println!("worker_enabled={}", profile.worker_enabled);
-                println!("ai_enabled={}", profile.ai.enabled);
                 for diagnostic in diagnostics {
                     println!(
                         "diagnostic={} [{}:{}] {}",

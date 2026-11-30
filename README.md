@@ -19,7 +19,7 @@ It sits between ad-hoc grep scripts and heavyweight security/review platforms: f
 
 `dn-kernel` is built with and around these technologies:
 
-- `Rust`: core CLI, runtime, scanner, diagnostics, report model, worker/provider orchestration
+- `Rust`: core CLI, runtime, scanner, diagnostics, report model, worker orchestration
 - `Python`: optional language-aware worker execution path
 - `TOML` and `YAML`: local and inherited profile definitions
 - `JSON`: machine-readable output, protocol payloads, automation contract
@@ -30,11 +30,10 @@ It sits between ad-hoc grep scripts and heavyweight security/review platforms: f
 
 `dn-kernel` is a deterministic repository inspection tool with optional integration layers.
 
-Its core model has three analysis planes:
+Its core model has two analysis planes:
 
 - deterministic local rules that always run on scanned text files
 - worker-based analysis for suspicious files in supported languages
-- provider-backed review for opt-in AI-style or model-driven passes
 
 The output is designed to be:
 
@@ -62,7 +61,7 @@ If you need deep semantic analysis, taint tracking, or enterprise policy enforce
 
 - local-first review should still be valuable without a remote dependency
 - deterministic rules should remain available even when integrations are disabled
-- worker and provider layers should be additive, not mandatory
+- worker analysis should be additive, not mandatory
 - failures should surface as diagnostics instead of disappearing into best-effort behavior
 - automation should rely on a versioned output contract rather than scraping logs
 
@@ -107,14 +106,14 @@ Markdown output is meant to be pasted into issues, PRs, or internal engineering 
 
 ### 6. Extensible experimentation
 
-If you are exploring provider-backed review or worker-driven language analysis, `dn-kernel` gives you a small explicit base to build on.
+Worker-driven language analysis is optional.
 
 ## Feature overview
 
 `dn-kernel` focuses on a few things deliberately:
 
 - deterministic repository scanning
-- `--fast` mode with worker/provider bypass and cache reuse
+- `--fast` mode with worker bypass and cache reuse
 - content-hashed `.dn-cache` entries
 - `.dn/ignore` glob support
 - kernel-focused C worker with batched parallel scanning
@@ -156,23 +155,6 @@ Current worker coverage now includes:
 - Java worker findings for command execution, dangerous deserialization, weak hashing, SQL concatenation, empty catch blocks, missing timeouts, tainted flows, and path traversal patterns
 - Go, PHP, Ruby, and Shell/Bash coverage in the deterministic core for common security and reliability smells
 
-### Provider analysis
-
-Provider analysis is also optional and bounded by profile settings such as:
-
-- `ai.enabled`
-- `ai.max_ai_files`
-- `ai.max_content_chars`
-- suspicious pattern triggers
-- severity filtering
-- strict vs non-strict integration behavior
-
-Current provider states:
-
-- `disabled`: stable
-- `mock`: testing-only
-- `ollama`: experimental and restricted to local endpoints such as `localhost`, `127.0.0.1`, and `::1`
-
 ## Rule registry core
 
 The Rust runtime now includes a built-in multi-language rule registry for Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash. This gives the core scanner broader coverage without requiring a worker for every language.
@@ -188,7 +170,7 @@ Current guarantees:
 - the Rust workspace builds and key runtime/CLI tests pass before release tagging
 - CLI behavior is covered by unit/integration tests
 - schema version `2` is the active JSON compatibility surface
-- worker and provider integrations are opt-in and explicitly reported
+- worker integration is opt-in and explicitly reported; provider status is disabled
 - The CI workflow checks formatting, clippy, tests, and installation
 
 ## Quick start
@@ -217,7 +199,7 @@ dn-cli scan ~/src/linux --profile kernel-c --json
 dn-cli scan ~/src/linux/drivers --profile kernel-c --fast
 ```
 
-`--fast` keeps the run deterministic and local-only by skipping worker and provider analysis while still using the content-hashed cache.
+`--fast` skips worker analysis while still using the content-hashed cache.
 
 ## Common commands
 
@@ -285,7 +267,7 @@ Key notes:
 
 - `metadata` captures the command, root, profile, source, format, truncation, and summary-only mode
 - `stats` captures file counters, total bytes, skipped-large-file counts, and severity totals
-- `integrations` reports worker/provider enablement, strictness, usage, and limits
+- `integrations` reports worker state and a disabled provider compatibility object
 - `diagnostics` is the structured channel for warnings and errors
 - `files` contains per-file findings, language hints, optional previews, and integration notes
 - local findings may include `line` when the scanner could identify a specific source line
@@ -302,7 +284,6 @@ Built-in profiles include:
 - `deep`
 - `performance`
 - `maintainability`
-- `ai-generated-code-review`
 - `legacy-modernization`
 - `pre-merge`
 - `strict`
@@ -320,7 +301,7 @@ Resolution order:
 ### Which profile should I use?
 
 - `quick`: default local pass while iterating
-- `security`: balanced secret/safety-oriented review with worker/provider hooks
+- `security`: secret/safety-oriented review with worker hooks
 - `pre-merge`: bounded CI gate with a conservative automation posture
 - `production-readiness`: stronger first-release pass for maintainers
 - `legacy-modernization`: broader cleanup pass for inherited or older repositories
@@ -330,9 +311,9 @@ Resolution order:
 
 Tracked examples live under `examples/profiles/` and are meant to be copied into `.dn/profiles/` and adjusted:
 
-- `ci-fast.toml`: compact CI gate with AI disabled
+- `ci-fast.toml`: compact CI gate
 - `my-security.toml`: balanced security-focused local review
-- `maintainer-review.toml`: maintainer-oriented release pass with worker/provider support
+- `maintainer-review.toml`: maintainer-oriented release pass with worker support
 - `legacy-audit.toml`: broader legacy cleanup and modernization sweep
 
 ## Custom profile workflow
@@ -347,7 +328,7 @@ Fastest path for a repository-specific profile:
 
 Rule of thumb:
 
-- add more suspicious patterns when you want worker/provider paths to trigger more often
+- add more suspicious patterns when you want worker paths to trigger more often
 - reduce suspicious patterns when integrations are firing on too much irrelevant content
 - keep deterministic rules small and explicit for stable CI behavior
 - prefer inheritance over duplicating whole profile bodies
@@ -360,11 +341,9 @@ Important hardening choices in this project:
 - symlinks are not followed during scanning
 - profile names and inheritance paths reject traversal-like values
 - profile inheritance depth is bounded
-- worker/provider failures surface as diagnostics instead of silently disappearing
-- AI/provider responses are bounded and sanitized before becoming findings
+- worker failures surface as diagnostics
 - `--content` is opt-in because it can surface secrets in output
-- secret-like local rules suppress obvious placeholders, examples, and env indirection patterns
-- current `ollama` support is intentionally limited to local endpoints
+- secret-like local rules can flag placeholders and prose
 
 For deeper detail, see `docs/threat-model.md`.
 
@@ -393,7 +372,6 @@ You should be aware of these boundaries when adopting `dn-kernel`:
 - rule coverage is intentionally small and explicit, not exhaustive
 - suspicious trigger quality still depends on profile tuning for your repository
 - worker coverage depends on supported languages and available runtimes
-- provider-backed review is bounded and optional, not the source of truth
 - `dn-kernel` should complement, not replace, specialized security tooling
 
 ## CI and automation use
@@ -414,7 +392,6 @@ Core docs:
 - `docs/output.md`
 - `docs/profiles.md`
 - `docs/scanner.md`
-- `docs/providers.md`
 - `docs/architecture.md`
 - `docs/troubleshooting.md`
 - `docs/compatibility.md`

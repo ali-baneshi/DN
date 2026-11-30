@@ -106,6 +106,12 @@ fn cli_fail_on_returns_exit_code_2() {
         .unwrap();
 
     assert_eq!(output.status.code(), Some(2));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["provider"], "disabled@builtin");
+    assert_eq!(report["integrations"]["provider"]["enabled"], false);
+    assert_eq!(report["integrations"]["provider"]["used"], false);
+    assert_eq!(report["integrations"]["provider"]["mode"], "disabled");
+    assert_eq!(report["integrations"]["provider"]["strict"], false);
 }
 
 #[test]

@@ -50,7 +50,7 @@ Contains two objects:
 - `worker`
 - `provider`
 
-Each reports enablement, mode, strictness, and usage. Provider also reports `max_ai_files` and `files_sent`.
+Each reports enablement, mode, strictness, and usage. The provider object is retained for schema v2 compatibility and is always disabled.
 
 ### `diagnostics`
 
@@ -83,7 +83,6 @@ Each finding contains:
 - `category` optional
 - `line` optional
 - `source` optional
-- `origin` (`deterministic`, `worker`, `provider`)
 
 Local deterministic findings may also include `line` when the scanner can identify a concrete source line.
 
