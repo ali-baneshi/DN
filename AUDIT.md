@@ -211,6 +211,19 @@ green. No clean-checkout post-change check is claimed yet.
   --workspace` passes 13 characterization, 15 CLI, and 14 runtime tests.
   Source Rust LOC is 2,518, down 315; the lockfile has 71 packages, down 3.
 
+### Slice 3: unused dependency removal
+
+- `cargo tree --workspace --depth 1` shows that the CLI uses `clap`,
+  `dn-runtime`, and `serde_json` directly; unused error, serialization,
+  tracing, and executable-lookup declarations have been removed from the
+  manifests (`Cargo.toml`, `apps/dn-cli/Cargo.toml`,
+  `crates/dn-runtime/Cargo.toml`). No scanner behavior is intentionally lost.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0; the smoke prints
+  `install smoke passed`. `cargo test --workspace` passes 13 characterization,
+  15 CLI, and 14 runtime tests. Source Rust LOC remains 2,518; the lockfile
+  contains 53 packages, down 18 (`rg -c '^name = ' Cargo.lock`).
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the

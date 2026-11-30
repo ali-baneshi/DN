@@ -11,9 +11,6 @@ repository = "https://github.com/ali-baneshi/dn-kernel"
 homepage = "https://github.com/ali-baneshi/dn-kernel"
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 dn-runtime = { path = "../../crates/dn-runtime" }
 serde_json.workspace = true
-tracing.workspace = true
-tracing-subscriber.workspace = true

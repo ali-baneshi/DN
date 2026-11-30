@@ -14,6 +14,7 @@
 - Remove `review`, `fix`, `doctor`, `profiles`, and `validate-profile`, along with automatic source rewriting and exit code `3`. The rule-list `supports_fix` field remains present and is always false.
 - Replace the profile zoo with `default`, `strict`, and local TOML; remove YAML, inheritance, and profile-enabled content previews. Local profiles override built-ins and file limits apply unless overridden by `--max-files`.
 - Remove the untested composite action and obsolete profile examples.
+- Remove unused tracing, error, and serialization dependencies from the workspace manifests.
 
 ### Tests
 

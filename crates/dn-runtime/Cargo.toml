@@ -9,6 +9,4 @@ anyhow.workspace = true
 globset = "0.4"
 ignore.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 toml = "0.8"
-thiserror.workspace = true
