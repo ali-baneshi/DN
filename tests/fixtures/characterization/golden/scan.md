@@ -23,9 +23,9 @@
 ## Findings
 
 ### `noise.py`
-- **high** [local-rules / unsafe-usage] Possible unsafe usage detected
-- **high** [local-rules / possible-secret] Possible secret or sensitive value text detected
-- **info** [local-rules / todo-comment] TODO marker found in file content
+- **high** [rule-registry / possible-secret line 2] Possible secret or sensitive value text detected
+- **high** [rule-registry / unsafe-usage line 3] Possible unsafe usage detected
+- **info** [rule-registry / todo-comment line 1] TODO marker found in file content
 
 ## Diagnostics
 

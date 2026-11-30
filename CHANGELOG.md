@@ -6,6 +6,7 @@
 
 - Replace conflicting and non-enforcing workflows with a single CI workflow for formatting, clippy, tests, and an installation smoke check.
 - Track the Cargo lockfile and stop tracking generated C build outputs and scan caches.
+- Route deterministic scans through the rule registry, add line numbers to existing text matches, and invalidate old scan cache entries.
 
 ### Tests
 

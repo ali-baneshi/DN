@@ -1,1 +1,1 @@
-os.system("echo " + user)
+subprocess.run("echo " + user, shell=True)

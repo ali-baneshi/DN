@@ -129,18 +129,14 @@ If you are exploring provider-backed review or worker-driven language analysis, 
 
 ### Deterministic local rules
 
-These rules always run on scanned text content for the active profile. The current built-in registry covers 19 rules across four practical groups and now has practical coverage hooks for 10 common languages through the core detector plus workers:
+The active profile selects which of the 19 registered rules run on scanned text content:
 
 - maintainability: `todo-comment`, `large-file`, `hard-to-read-function`, `debug-print`, `commented-out-code`, `wildcard-import`
 - modernization: `deprecated-api`
 - reliability: `empty-error-handler`, `network-without-timeout`, `assert-or-panic-in-production`
 - security: `unsafe-usage`, `possible-secret`, `hardcoded-value`, `weak-hash-usage`, `insecure-random`, `shell-command-concatenation`, `sql-string-concatenation`, `path-traversal-join`, `dangerous-deserialization`
 
-The local detector posture is intentionally balanced:
-
-- obvious placeholders and examples such as `changeme`, `example`, and `${TOKEN}` are suppressed to reduce false positives
-- common assignment shapes such as `=`, `:`, JSON-style keys, and single-quoted values are recognized to reduce false negatives
-- findings now include line numbers when the local detector can identify a concrete source line
+The rules use simple text patterns and can report prose or placeholders as findings. Findings include a line number when a rule identifies a specific line; the large-file rule is file-level.
 
 ### Worker analysis
 

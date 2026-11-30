@@ -114,7 +114,7 @@ struct ScanCache {
     files: std::collections::HashMap<String, CacheEntry>,
 }
 
-const SCAN_CACHE_VERSION: u32 = 2;
+const SCAN_CACHE_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -1076,113 +1076,6 @@ fn severity_rank(severity: &str) -> u8 {
     }
 }
 
-fn run_local_rules(content: &str, profile: &EffectiveProfile) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    let lower = content.to_lowercase();
-    let is_kernel_profile = profile.name == "kernel-c";
-
-    if profile.rules_enabled("todo-comment") && content.contains("TODO") && !is_kernel_profile {
-        findings.push(Finding {
-            severity: "info".to_string(),
-            rule: "todo-comment".to_string(),
-            message: "TODO marker found in file content".to_string(),
-            category: Some("maintainability".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    if profile.rules_enabled("unsafe-usage") && content.contains("unsafe") {
-        findings.push(Finding {
-            severity: "high".to_string(),
-            rule: "unsafe-usage".to_string(),
-            message: "Possible unsafe usage detected".to_string(),
-            category: Some("safety".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    if profile.rules_enabled("possible-secret")
-        && (lower.contains("password") || lower.contains("secret"))
-        && !is_kernel_profile
-    {
-        findings.push(Finding {
-            severity: "high".to_string(),
-            rule: "possible-secret".to_string(),
-            message: "Possible secret or sensitive value text detected".to_string(),
-            category: Some("security".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    if profile.rules_enabled("large-file") && content.len() > 20 * 1024 {
-        findings.push(Finding {
-            severity: "low".to_string(),
-            rule: "large-file".to_string(),
-            message: "Large file snippet may hide complexity/quality issues".to_string(),
-            category: Some("maintainability".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    if profile.rules_enabled("hardcoded-value")
-        && (lower.contains("api_key") || lower.contains("token") || lower.contains("password"))
-    {
-        findings.push(Finding {
-            severity: "high".to_string(),
-            rule: "hardcoded-value".to_string(),
-            message: "Possible hardcoded credential-like token detected".to_string(),
-            category: Some("security".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    findings
-}
-
-fn run_local_rules_fast_aware(
-    content: &str,
-    profile: &EffectiveProfile,
-    fast: bool,
-) -> Vec<Finding> {
-    if !fast {
-        return run_local_rules(content, profile);
-    }
-
-    let mut findings = Vec::new();
-
-    if profile.rules_enabled("todo-comment")
-        && content.contains("TODO")
-        && profile.name != "kernel-c"
-    {
-        findings.push(Finding {
-            severity: "info".to_string(),
-            rule: "todo-comment".to_string(),
-            message: "TODO marker found in file content".to_string(),
-            category: Some("maintainability".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    if profile.rules_enabled("unsafe-usage") && content.contains("unsafe") {
-        findings.push(Finding {
-            severity: "high".to_string(),
-            rule: "unsafe-usage".to_string(),
-            message: "Possible unsafe usage detected".to_string(),
-            category: Some("safety".to_string()),
-            line: None,
-            source: Some("local-rules".to_string()),
-        });
-    }
-
-    findings
-}
-
 fn severity_threshold_met(finding: &Finding, threshold: &str) -> bool {
     let t = severity_rank(normalize_severity(threshold));
     let s = severity_rank(normalize_severity(&finding.severity));
@@ -1622,14 +1515,27 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     }
                 }
 
-                let mut findings = run_local_rules_fast_aware(&content, &profile, options.fast);
+                let language = detect_language(&path);
+                let mut findings: Vec<Finding> = rules::analyze_registered_rules(
+                    &path.to_string_lossy(),
+                    language.as_deref(),
+                    &content,
+                )
+                .into_iter()
+                .map(|rule_match| rule_match.finding)
+                .filter(|finding| {
+                    profile.rules_enabled(&finding.rule)
+                        && (!options.fast
+                            || matches!(finding.rule.as_str(), "todo-comment" | "unsafe-usage"))
+                })
+                .collect();
                 let suspicious = !options.fast
                     && profile
                         .suspicious_patterns
                         .iter()
                         .any(|pat| content.to_lowercase().contains(&pat.to_lowercase()));
 
-                let language = detect_language(&path).unwrap_or_else(|| "unknown".to_string());
+                let language = language.unwrap_or_else(|| "unknown".to_string());
                 let file_index = files.len();
                 findings.retain(|finding| {
                     if profile.name == "kernel-c" {

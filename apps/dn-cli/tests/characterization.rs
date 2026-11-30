@@ -137,7 +137,7 @@ fn output_goldens_capture_current_rules_and_formatting() {
 }
 
 #[test]
-fn prose_currently_produces_line_less_high_findings() {
+fn prose_still_produces_high_findings_with_lines() {
     let root = TestRoot::new();
     root.write(
         "prose.md",
@@ -147,10 +147,75 @@ fn prose_currently_produces_line_less_high_findings() {
     let findings = report["files"][0]["findings"].as_array().unwrap();
     for rule in ["unsafe-usage", "possible-secret"] {
         assert!(findings.iter().any(|finding| {
-            finding["rule"] == rule
-                && finding["severity"] == "high"
-                && finding.get("line").is_none()
+            finding["rule"] == rule && finding["severity"] == "high" && finding["line"] == 1
         }));
+    }
+}
+
+#[test]
+fn scan_findings_use_enabled_registry_rules_and_severities() {
+    let root = TestRoot::new();
+    root.write(
+        ".dn/profiles/registry.toml",
+        "name = 'registry'\n[rules]\ndeterministic_rules = ['weak-hash-usage', 'sql-string-concatenation', 'shell-command-concatenation', 'empty-error-handler', 'wildcard-import']\n",
+    );
+    for (name, contents) in [
+        (
+            "weak.py",
+            include_str!("../../../tests/fixtures/characterization/repo/weak.py"),
+        ),
+        (
+            "sql.py",
+            include_str!("../../../tests/fixtures/characterization/repo/sql.py"),
+        ),
+        (
+            "shell.py",
+            include_str!("../../../tests/fixtures/characterization/repo/shell.py"),
+        ),
+        (
+            "handler.py",
+            include_str!("../../../tests/fixtures/characterization/repo/handler.py"),
+        ),
+        (
+            "wildcard.py",
+            include_str!("../../../tests/fixtures/characterization/repo/wildcard.py"),
+        ),
+    ] {
+        root.write(name, contents);
+    }
+    let report = json_report(&root.scan(&["--profile", "registry", "--json"]));
+    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+        .args(["rules", "--json"])
+        .output()
+        .unwrap();
+    let specs: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let specs = specs.as_array().unwrap();
+    let findings: Vec<_> = report["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|file| file["findings"].as_array().unwrap())
+        .collect();
+    for expected in [
+        "weak-hash-usage",
+        "sql-string-concatenation",
+        "shell-command-concatenation",
+        "empty-error-handler",
+        "wildcard-import",
+    ] {
+        assert!(
+            findings.iter().any(|finding| finding["rule"] == expected),
+            "missing {expected}: {findings:?}"
+        );
+    }
+    for finding in findings {
+        let spec = specs
+            .iter()
+            .find(|spec| spec["name"] == finding["rule"])
+            .unwrap();
+        assert_eq!(finding["severity"], spec["severity"]);
+        assert_eq!(finding["source"], "rule-registry");
+        assert!(finding["line"].as_u64().unwrap() > 0);
     }
 }
 

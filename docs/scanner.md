@@ -47,11 +47,9 @@ Profiles and CLI overrides can define:
 - provider usage is bounded by `ai.max_ai_files` and content-size limits
 - provider findings may be filtered by `ai.min_severity`
 
-Current local rule behavior is intentionally conservative:
-
-- secret-like rules suppress obvious placeholders such as `changeme`, `example`, `dummy`, and env-indirection values like `${TOKEN}`
-- secret-like rules still recognize common config shapes such as `key = "..."`, `key: '...'`, and JSON-style `"key": "..."` assignments
-- worker/provider execution is gated by suspicious patterns so teams can widen or narrow coverage through profiles
+The active profile selects registry rules. The current secret and unsafe rules
+also match prose and placeholders, so their findings require review. Findings
+include a line number when the matching rule identifies a source line.
 
 
 ## Built-in rule library

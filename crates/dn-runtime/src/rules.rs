@@ -161,23 +161,77 @@ pub const RULE_REGISTRY: &[RuleSpec] = &[
 fn push(
     matches: &mut Vec<RuleMatch>,
     rule: &str,
-    severity: &str,
     message: String,
-    category: &str,
     line: Option<u32>,
     fix: Option<RuleFix>,
 ) {
+    let spec = RULE_REGISTRY
+        .iter()
+        .find(|spec| spec.name == rule)
+        .expect("detectors must use a registered rule");
     matches.push(RuleMatch {
         finding: Finding {
             rule: rule.to_string(),
-            severity: severity.to_string(),
+            severity: spec.severity.to_string(),
             message,
-            category: Some(category.to_string()),
+            category: Some(spec.category.to_string()),
             line,
             source: Some("rule-registry".to_string()),
         },
         fix,
     });
+}
+
+fn detect_existing_local_rules(content: &str, lines: &[&str], matches: &mut Vec<RuleMatch>) {
+    for (index, line) in lines.iter().enumerate() {
+        let number = Some((index + 1) as u32);
+        let lower = line.to_lowercase();
+        if line.contains("TODO") {
+            push(
+                matches,
+                "todo-comment",
+                "TODO marker found in file content".to_string(),
+                number,
+                None,
+            );
+        }
+        if line.contains("unsafe") {
+            push(
+                matches,
+                "unsafe-usage",
+                "Possible unsafe usage detected".to_string(),
+                number,
+                None,
+            );
+        }
+        if lower.contains("password") || lower.contains("secret") {
+            push(
+                matches,
+                "possible-secret",
+                "Possible secret or sensitive value text detected".to_string(),
+                number,
+                None,
+            );
+        }
+        if lower.contains("api_key") || lower.contains("token") || lower.contains("password") {
+            push(
+                matches,
+                "hardcoded-value",
+                "Possible hardcoded credential-like token detected".to_string(),
+                number,
+                None,
+            );
+        }
+    }
+    if content.len() > 20 * 1024 {
+        push(
+            matches,
+            "large-file",
+            "Large file snippet may hide complexity/quality issues".to_string(),
+            None,
+            None,
+        );
+    }
 }
 
 fn detect_comment_code_smell(lines: &[&str], matches: &mut Vec<RuleMatch>) {
@@ -199,9 +253,7 @@ fn detect_comment_code_smell(lines: &[&str], matches: &mut Vec<RuleMatch>) {
             push(
                 matches,
                 "commented-out-code",
-                "low",
                 "Comment appears to contain disabled code".to_string(),
-                "maintainability",
                 Some((idx + 1) as u32),
                 Some(RuleFix {
                     line: (idx + 1) as u32,
@@ -236,9 +288,7 @@ fn detect_debug_prints(language: &str, lines: &[&str], matches: &mut Vec<RuleMat
             push(
                 matches,
                 "debug-print",
-                "low",
                 "Debug print statement left in code".to_string(),
-                "maintainability",
                 Some((idx + 1) as u32),
                 fix,
             );
@@ -260,9 +310,7 @@ fn detect_wildcard_imports(language: &str, lines: &[&str], matches: &mut Vec<Rul
             push(
                 matches,
                 "wildcard-import",
-                "medium",
                 "Wildcard import detected".to_string(),
-                "maintainability",
                 Some((idx + 1) as u32),
                 Some(RuleFix {
                     line: (idx + 1) as u32,
@@ -284,9 +332,7 @@ fn detect_deprecated_markers(lines: &[&str], matches: &mut Vec<RuleMatch>) {
             push(
                 matches,
                 "deprecated-api",
-                "medium",
                 "Deprecated marker or API usage detected".to_string(),
-                "modernization",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -382,9 +428,7 @@ fn detect_empty_error_handlers(language: &str, lines: &[&str], matches: &mut Vec
             push(
                 matches,
                 "empty-error-handler",
-                "medium",
                 "Error handling block is empty and suppresses failures".to_string(),
-                "reliability",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -410,9 +454,7 @@ fn detect_weak_hash_usage(lines: &[&str], matches: &mut Vec<RuleMatch>) {
             push(
                 matches,
                 "weak-hash-usage",
-                "high",
                 "Weak hash primitive detected; prefer a modern password hashing or SHA-256+ primitive".to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -471,9 +513,7 @@ fn detect_insecure_random(language: &str, lines: &[&str], matches: &mut Vec<Rule
             push(
                 matches,
                 "insecure-random",
-                "high",
                 "Non-cryptographic randomness appears to generate a sensitive value".to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -521,9 +561,7 @@ fn detect_shell_command_concat(language: &str, lines: &[&str], matches: &mut Vec
             push(
                 matches,
                 "shell-command-concatenation",
-                "high",
                 "Shell command is constructed dynamically; prefer argument arrays or strict escaping".to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -580,9 +618,7 @@ fn detect_network_without_timeout(language: &str, lines: &[&str], matches: &mut 
             push(
                 matches,
                 "network-without-timeout",
-                "medium",
                 "Network call lacks an explicit timeout and may hang indefinitely".to_string(),
-                "reliability",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -605,10 +641,8 @@ fn detect_sql_string_concat(lines: &[&str], matches: &mut Vec<RuleMatch>) {
             push(
                 matches,
                 "sql-string-concatenation",
-                "high",
                 "SQL query appears to be assembled dynamically; prefer parameterized queries"
                     .to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -678,10 +712,8 @@ fn detect_path_traversal_join(language: &str, lines: &[&str], matches: &mut Vec<
             push(
                 matches,
                 "path-traversal-join",
-                "high",
                 "Path uses request-derived input; validate and normalize before filesystem access"
                     .to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -708,10 +740,8 @@ fn detect_dangerous_deserialization(language: &str, lines: &[&str], matches: &mu
             push(
                 matches,
                 "dangerous-deserialization",
-                "high",
                 "Unsafe deserialization primitive detected on potentially untrusted data"
                     .to_string(),
-                "security",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -744,9 +774,7 @@ fn detect_assert_or_panic(language: &str, lines: &[&str], matches: &mut Vec<Rule
             push(
                 matches,
                 "assert-or-panic-in-production",
-                "medium",
                 "Assertion-style failure remains in repository code; confirm it is intended for production".to_string(),
-                "reliability",
                 Some((idx + 1) as u32),
                 None,
             );
@@ -794,9 +822,7 @@ fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<RuleM
                             push(
                                 matches,
                                 "hard-to-read-function",
-                                "medium",
                                 format!("Function spans {len} lines; consider splitting for readability"),
-                                "maintainability",
                                 Some((start + 1) as u32),
                                 None,
                             );
@@ -814,11 +840,9 @@ fn detect_long_functions(language: &str, lines: &[&str], matches: &mut Vec<RuleM
                         push(
                             matches,
                             "hard-to-read-function",
-                            "medium",
                             format!(
                                 "Function spans {len} lines; consider splitting for readability"
                             ),
-                            "maintainability",
                             Some((start + 1) as u32),
                             None,
                         );
@@ -862,13 +886,11 @@ pub fn analyze_registered_rules(
             other => other,
         });
 
-    let language = match ext_language {
-        Some(language) => language,
-        None => return Vec::new(),
-    };
+    let language = ext_language.unwrap_or("unknown");
 
     let lines: Vec<&str> = content.lines().collect();
     let mut matches = Vec::new();
+    detect_existing_local_rules(content, &lines, &mut matches);
     detect_comment_code_smell(&lines, &mut matches);
     detect_debug_prints(language, &lines, &mut matches);
     detect_wildcard_imports(language, &lines, &mut matches);

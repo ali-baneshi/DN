@@ -1,6 +1,6 @@
 # dn-kernel audit
 
-Status: approved target contract and baseline audit. Baseline date: 2026-11-30.
+Status: approved target contract; implementation is in progress. Baseline date: 2026-11-30.
 Baseline `file:line` references describe commit `114dea3`; later slice evidence
 is recorded separately. Proposed behavior is an acceptance criterion, not a claim
 that the current binary implements it.
@@ -80,7 +80,7 @@ green. No clean-checkout post-change check is claimed yet.
 
 - `cargo test -p dn-cli --test characterization`: the seven fixture-based
   tests pass, including normalized JSON, text, and Markdown goldens and two
-  consecutive scans (`apps/dn-cli/tests/characterization.rs:106`).
+  consecutive scans (`apps/dn-cli/tests/characterization.rs:115`).
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
   warnings`, and `sh scripts/install-smoke.sh` all exit 0. `cargo test
   --workspace` passes 7 characterization, 21 existing CLI, and 15 runtime
@@ -88,10 +88,35 @@ green. No clean-checkout post-change check is claimed yet.
 - The corpus includes clean code, fictional credentials, SQL and shell
   concatenation, weak hashing, empty handlers, wildcard imports, TODO,
   prose, hidden and empty inputs; the test generates a 21 KiB file and binary
-  bytes from the checked-in hex fixture (`apps/dn-cli/tests/characterization.rs:160`).
+  bytes from the checked-in hex fixture (`apps/dn-cli/tests/characterization.rs:223`).
 - `wc -l apps/dn-cli/tests/characterization.rs`: 344 test lines added; runtime
   Rust LOC and the 206-package lockfile remain unchanged. Cache hashes still
   match Slice 0 (`sha256sum .dn-cache tests/c/.dn-cache`).
+
+### Slice 2 verification
+
+- Scans now call the registry and filter results by the active profile
+  (`crates/dn-runtime/src/lib.rs:1519`); severity and category are taken from
+  the registry (`crates/dn-runtime/src/rules.rs:164`). Worker and provider
+  findings remain separate until their scheduled removal.
+- The five prior local checks are implemented in the registry
+  (`crates/dn-runtime/src/rules.rs:185`). A match now carries its source line;
+  the file-size check remains file-level. Cache version 3 invalidates old
+  version 2 findings (`crates/dn-runtime/src/lib.rs:117`).
+- The JSON and Markdown golden changes are limited to line numbers, the
+  `rule-registry` source, and ordering of the two high findings: line 2 now
+  precedes line 3. A file can now report multiple matches for the same rule
+  when several lines match (`tests/fixtures/characterization/golden/scan.json:39`,
+  `crates/dn-runtime/src/rules.rs:186`). The prose false positive is retained
+  and tested until the precision slice (`apps/dn-cli/tests/characterization.rs:140`).
+- `cargo test -p dn-cli --test characterization`: 8 passed, including five
+  previously unreachable registry rules and registry severity parity
+  (`apps/dn-cli/tests/characterization.rs:156`). `cargo test --workspace`:
+  8 characterization, 21 CLI, and 15 runtime tests passed.
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D
+  warnings`: exit 0. `sh scripts/install-smoke.sh`: `install smoke passed`.
+  Source Rust LOC (`rg --files apps crates -g '*.rs' | rg '/src/' | xargs wc
+  -l | tail -1`) is 4,913, down 72; `rg -c '^name = ' Cargo.lock` remains 206.
 
 ### Actual scans
 

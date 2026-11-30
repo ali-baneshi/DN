@@ -40,9 +40,9 @@
       "path": "noise.py",
       "size": 64,
       "findings": [
-        {"severity": "high", "rule": "unsafe-usage", "message": "Possible unsafe usage detected", "category": "safety", "source": "local-rules"},
-        {"severity": "high", "rule": "possible-secret", "message": "Possible secret or sensitive value text detected", "category": "security", "source": "local-rules"},
-        {"severity": "info", "rule": "todo-comment", "message": "TODO marker found in file content", "category": "maintainability", "source": "local-rules"}
+        {"severity": "high", "rule": "possible-secret", "message": "Possible secret or sensitive value text detected", "category": "security", "line": 2, "source": "rule-registry"},
+        {"severity": "high", "rule": "unsafe-usage", "message": "Possible unsafe usage detected", "category": "safety", "line": 3, "source": "rule-registry"},
+        {"severity": "info", "rule": "todo-comment", "message": "TODO marker found in file content", "category": "maintainability", "line": 1, "source": "rule-registry"}
       ]
     }
   ],
