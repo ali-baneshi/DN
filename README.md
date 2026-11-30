@@ -50,10 +50,12 @@ configuration. YAML and inheritance are not supported. See `docs/profiles.md`.
 Traversal respects ignore rules and configured file and byte limits. Direct
 file targets are supported. Directory entries are visited in sorted order at
 each level; file and byte limits are applied in that order. Binary and invalid
-UTF-8 inputs are skipped by default. Rule
-results can include false positives, including prose and placeholders. Use
-`dn-cli rules --json` to inspect current IDs and severities. `docs/output.md`
-describes the report, and `docs/architecture.md` describes the data flow.
+UTF-8 inputs are skipped by default. Rules use bounded lexical patterns: they
+can miss aliases, multiline expressions, and credentials that look like
+placeholders. Findings still require review. Use `dn-cli rules --json` to
+inspect IDs and severities; `docs/rules.md` lists examples and measured
+precision. `docs/output.md` describes the report, and `docs/architecture.md`
+describes the data flow.
 
 ## Development
 

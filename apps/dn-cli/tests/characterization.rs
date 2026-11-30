@@ -210,19 +210,17 @@ fn obsolete_flags_are_rejected_as_argument_errors() {
 }
 
 #[test]
-fn prose_still_produces_high_findings_with_lines() {
+fn prose_does_not_produce_findings() {
     let root = TestRoot::new();
     root.write(
         "prose.md",
         include_str!("../../../tests/fixtures/characterization/prose.md"),
     );
     let report = json_report(&root.scan(&["--profile", "strict", "--json"]));
-    let findings = report["files"][0]["findings"].as_array().unwrap();
-    for rule in ["unsafe-usage", "possible-secret"] {
-        assert!(findings.iter().any(|finding| {
-            finding["rule"] == rule && finding["severity"] == "high" && finding["line"] == 1
-        }));
-    }
+    assert!(report["files"][0]["findings"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -397,10 +395,12 @@ fn thresholds_also_apply_to_summary_only_reports() {
         ("critical", 0),
     ] {
         let root = noise_root();
+        root.write("secret.py", "password = 'gT9kM2qR8xY4zN6v'\n");
         let output = root.scan(&["--profile", "strict", "--fail-on", threshold]);
         assert_eq!(output.status.code(), Some(expected), "{threshold}");
     }
     let root = noise_root();
+    root.write("secret.py", "password = 'gT9kM2qR8xY4zN6v'\n");
     let output = root.scan(&[
         "--profile",
         "strict",
@@ -411,9 +411,9 @@ fn thresholds_also_apply_to_summary_only_reports() {
     ]);
     assert_eq!(output.status.code(), Some(2));
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["stats"]["findings_total"], 4);
-    assert_eq!(report["stats"]["files_selected"], 1);
-    assert_eq!(report["files_selected"], 1);
+    assert_eq!(report["stats"]["findings_total"], 2);
+    assert_eq!(report["stats"]["files_selected"], 2);
+    assert_eq!(report["files_selected"], 2);
     assert_eq!(report["files"], json!([]));
 }
 

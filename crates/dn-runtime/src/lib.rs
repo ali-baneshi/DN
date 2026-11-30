@@ -411,7 +411,7 @@ fn read_text_preview(
 ) -> Result<Option<String>> {
     let file = fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mut buffer = Vec::new();
-    file.take(max_bytes as u64)
+    file.take(file_size.min(max_bytes as u64))
         .read_to_end(&mut buffer)
         .with_context(|| format!("read {}", path.display()))?;
     if !include_binary && buffer.contains(&0) {
@@ -725,6 +725,8 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                 files[file_index].findings.sort_by(|a, b| {
                     severity_rank(normalize_severity(&b.severity))
                         .cmp(&severity_rank(normalize_severity(&a.severity)))
+                        .then_with(|| a.line.cmp(&b.line))
+                        .then_with(|| a.rule.cmp(&b.rule))
                 });
             }
             Ok(None) => {}
@@ -1035,6 +1037,17 @@ max_file_size_bytes = 1024
         };
         let report = scan_repository(&root, &options).unwrap();
         assert_eq!(report.profile, "default");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reader_does_not_exceed_selected_file_size() {
+        let root = make_tmp_root("read-bound");
+        write_file(&root, "growing.txt", "0123456789");
+        let preview = read_text_preview(&root.join("growing.txt"), 100, 4, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(preview, "0123");
         let _ = fs::remove_dir_all(root);
     }
 }

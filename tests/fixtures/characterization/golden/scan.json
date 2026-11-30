@@ -14,12 +14,12 @@
     "provider": {"enabled": false, "mode": "disabled", "used": false, "strict": false}
   },
   "stats": {
-    "findings_total": 4,
+    "findings_total": 1,
     "files_discovered": 1,
     "files_scanned": 1,
     "files_selected": 1,
     "files_skipped": 0,
-    "severity_breakdown": {"info": 1, "low": 0, "medium": 0, "high": 3, "critical": 0}
+    "severity_breakdown": {"info": 1, "low": 0, "medium": 0, "high": 0, "critical": 0}
   },
   "root": "<ROOT>",
   "profile": "strict",
@@ -40,15 +40,12 @@
       "path": "noise.py",
       "size": 64,
       "findings": [
-        {"severity": "high", "rule": "possible-secret", "message": "Possible secret or sensitive value text detected", "category": "security", "line": 2, "source": "rule-registry"},
-        {"severity": "high", "rule": "hardcoded-value", "message": "Possible hardcoded credential-like token detected", "category": "security", "line": 2, "source": "rule-registry"},
-        {"severity": "high", "rule": "unsafe-usage", "message": "Possible unsafe usage detected", "category": "safety", "line": 3, "source": "rule-registry"},
-        {"severity": "info", "rule": "todo-comment", "message": "TODO marker found in file content", "category": "maintainability", "line": 1, "source": "rule-registry"}
+        {"severity": "info", "rule": "todo-comment", "message": "TODO marker in source comment", "category": "maintainability", "line": 1, "source": "rule-registry"}
       ]
     }
   ],
-  "severity_breakdown": {"info": 1, "low": 0, "medium": 0, "high": 3, "critical": 0},
+  "severity_breakdown": {"info": 1, "low": 0, "medium": 0, "high": 0, "critical": 0},
   "duration_ms": 0,
-  "summary": "Scanned 1 files (1 scanned), 4 findings in <DURATION>ms",
+  "summary": "Scanned 1 files (1 scanned), 1 findings in <DURATION>ms",
   "diagnostics": []
 }

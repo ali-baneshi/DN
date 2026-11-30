@@ -13,7 +13,7 @@ If using a named local profile, ensure the file is under `<root>/.dn/profiles/<n
 ## Too many false positives
 
 - use a custom profile with a smaller rule set
-- review placeholder and prose matches; the current rules do not suppress them
+- check the relevant rule's scope and examples in `docs/rules.md`
 
 ## Missed suspicious files
 

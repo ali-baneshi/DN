@@ -56,7 +56,7 @@ fn cli_malformed_profile_is_clean_error() {
 #[test]
 fn cli_fail_on_returns_exit_code_2() {
     let dir = temp_dir("fail-on");
-    write(&dir, "secrets.txt", "password = \"prod-123456\"\n");
+    write(&dir, "secrets.py", "password = \"gT9kM2qR8xY4zN6v\"\n");
 
     let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
         .args([
@@ -110,7 +110,7 @@ fn cli_rejects_removed_kernel_profile() {
 #[test]
 fn cli_summary_only_json_empties_files() {
     let dir = temp_dir("summary-only-cli");
-    write(&dir, "secret.txt", "password = \"hello123\"\n");
+    write(&dir, "secret.py", "password = \"gT9kM2qR8xY4zN6v\"\n");
 
     let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
         .args([
@@ -301,7 +301,7 @@ fn cli_rules_lists_registry() {
     assert!(output.status.success());
     let rules: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let rules = rules.as_array().unwrap();
-    assert!(rules.iter().any(|rule| rule["name"] == "debug-print"));
+    assert!(rules.iter().any(|rule| rule["name"] == "hardcoded-value"));
     assert!(rules.iter().any(|rule| rule["name"] == "wildcard-import"));
     assert!(rules.iter().all(|rule| rule["supports_fix"] == false));
 }

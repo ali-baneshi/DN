@@ -91,7 +91,7 @@ fn scan_help_and_readme_document_the_same_flags() {
 fn output_formats_and_summary_only_agree_on_counts() {
     let root = TestRoot::new();
     root.write("a.py", "# TODO: follow up\n");
-    root.write("b.py", "password = 'fictional'\n");
+    root.write("b.py", "password = 'gT9kM2qR8xY4zN6v'\n");
     for summary in [false, true] {
         let mut args = vec!["--profile", "strict"];
         if summary {
@@ -138,6 +138,26 @@ fn sorted_traversal_applies_file_limit_before_selection() {
     let repeated = root.json(&["--max-files", "1"]);
     assert_eq!(repeated["files"], report["files"]);
     assert_eq!(root.scan(&["--max-files", "0"]).status.code(), Some(1));
+}
+
+#[test]
+fn equal_severity_findings_are_ordered_by_line_and_rule() {
+    let root = TestRoot::new();
+    root.write(
+        "query.py",
+        "query = subprocess.run(\"SELECT * FROM users WHERE id = \" + user, shell=True)\n",
+    );
+    let report = root.json(&[]);
+    let findings = report["files"][0]["findings"].as_array().unwrap();
+    let names: Vec<_> = findings
+        .iter()
+        .map(|finding| finding["rule"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["shell-command-concatenation", "sql-string-concatenation"]
+    );
+    assert!(findings.iter().all(|finding| finding["line"] == 1));
 }
 
 #[test]

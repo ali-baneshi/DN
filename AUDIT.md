@@ -246,6 +246,59 @@ green. No clean-checkout post-change check is claimed yet.
   `sh scripts/install-smoke.sh` exit 0. Source Rust LOC is 2,518, unchanged
   from the preceding slice; the lockfile retains 53 packages.
 
+### Slice 5: measured rule precision
+
+Before this slice, `target/debug/dn-cli scan . --profile strict --json`
+reported 235 findings across 53 scanned files; the grouped output included
+findings on `AUDIT.md`, documentation, and scanner tests. After this slice,
+the same command piped to `jq` reports `65  44  0  0`: files scanned,
+all findings, findings outside `tests/fixtures/`, and findings on README,
+LICENSE, CHANGELOG, and `docs/`, respectively. The remaining 44 findings
+are inside intentionally vulnerable fixtures. The automated self-scan gate
+is `apps/dn-cli/tests/precision.rs`.
+
+The table below is the actual output of `cargo test -p dn-cli --test
+precision -- --nocapture`. The corpus has 37 labeled positive instances and
+negative documentation, comments, embedded examples, fixtures, and safe code
+(`tests/fixtures/precision/labels.tsv` and adjacent files). The test requires
+every label to be found and computes TP/(TP+FP) for every registered rule.
+The sample is deliberately small; these figures are not an estimate of
+performance on arbitrary repositories.
+
+| Rule | True positives | False positives | Precision |
+| --- | ---: | ---: | ---: |
+| dangerous-deserialization | 2 | 0 | 100.0% |
+| empty-error-handler | 4 | 0 | 100.0% |
+| hardcoded-value | 3 | 0 | 100.0% |
+| insecure-random | 4 | 0 | 100.0% |
+| shell-command-concatenation | 5 | 0 | 100.0% |
+| sql-string-concatenation | 6 | 0 | 100.0% |
+| todo-comment | 3 | 0 | 100.0% |
+| unsafe-usage | 3 | 0 | 100.0% |
+| weak-hash-usage | 4 | 0 | 100.0% |
+| wildcard-import | 3 | 0 | 100.0% |
+
+Nine rules were removed because broad matches or insufficient context produced
+noise: their IDs and intentional capability loss are recorded in
+`CHANGELOG.md`. The old golden's duplicate `possible-secret` finding was
+removed, the fictional password is treated as a placeholder, and the Python
+variable named `unsafe` is not a Rust unsafe construct; the actual TODO
+comment remains (`tests/fixtures/characterization/golden/scan.json`).
+The retained lexical checks deliberately miss some aliases, multiline
+expressions, and placeholder-like real values (`docs/rules.md`).
+
+The file reader now also limits reads to the selected metadata size if a file
+grows during the scan, and equal-severity findings are ordered by line and
+rule ID (`crates/dn-runtime/src/lib.rs`; tests
+`reader_does_not_exceed_selected_file_size` and
+`equal_severity_findings_are_ordered_by_line_and_rule`).
+
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo test --workspace` (54 tests), and
+`sh scripts/install-smoke.sh` all exit 0. Source Rust LOC is 2,061, down
+457 from slice 4 (`rg --files apps crates -g '*.rs' | rg '/src/' | xargs wc
+-l | tail -1`); the lockfile retains 53 packages.
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the
@@ -535,8 +588,8 @@ representations report the same actual count, even in summary-only mode
 
 Directory traversal respects ignore rules, hidden-file selection and configured
 file/byte bounds; symlinks are not followed. Selection is ordered by relative
-name within each directory before the file limit, and findings retain registry
-order among equal severities (`crates/dn-runtime/src/lib.rs`).
+name within each directory before the file limit, and findings sort by
+descending severity, then line, then rule ID (`crates/dn-runtime/src/lib.rs`).
 Consecutive equivalent JSON scans match after normalizing both `duration_ms`
 fields and the elapsed duration embedded in `summary`; test-root paths are
 also normalized for portable goldens. The current source emits elapsed time in

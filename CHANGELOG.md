@@ -17,6 +17,7 @@
 - Remove unused tracing, error, and serialization dependencies from the workspace manifests.
 - Align text, Markdown, and JSON counts and command names; summary-only threshold checks use the retained totals. Argument and output failures now exit with code 1, reserving code 2 for `--fail-on`.
 - Remove the obsolete `--fast`, `--strict-integrations`, and `--md` flags. Sort directory traversal before limits, identify direct files by basename, and skip binary or invalid UTF-8 inputs by default.
+- Narrow the registry to ten line-aware rules measured against labeled positives and negatives. Remove `possible-secret`, `large-file`, `deprecated-api`, `hard-to-read-function`, `debug-print`, `commented-out-code`, `network-without-timeout`, `path-traversal-join`, and `assert-or-panic-in-production`; these broad checks produced noise or lacked enough context.
 
 ### Tests
 

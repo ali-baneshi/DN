@@ -8,5 +8,5 @@ provider=disabled@builtin
 files_discovered=1
 files_scanned=1
 files_selected=1
-findings=4
-summary=Scanned 1 files (1 scanned), 4 findings in <DURATION>ms
+findings=1
+summary=Scanned 1 files (1 scanned), 1 findings in <DURATION>ms

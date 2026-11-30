@@ -90,8 +90,8 @@ totals, diagnostics, and threshold behavior. File counts and findings totals
 agree with text and Markdown. Direct file targets use their basename.
 
 Directory traversal visits names in sorted order within each directory before
-applying limits. Findings are sorted by descending severity within each file;
-rules of equal severity retain registry order.
+applying limits. Findings are sorted by descending severity, then line number,
+then rule ID within each file.
 
 ## Text output
 

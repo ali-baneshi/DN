@@ -21,7 +21,7 @@ Default excluded globs include:
 
 - `files_discovered`: files that passed include/exclude globs
 - `files_scanned`: files actually analyzed
-- `files_selected`: files emitted in public report output
+- `files_selected`: files successfully analyzed, including in summary-only mode
 - `files_skipped`: discovered files not analyzed
 - `total_files`: compatibility alias for discovered count
 - `skipped_large_files`: files skipped by size limit
@@ -38,32 +38,12 @@ Profiles and CLI overrides can define:
 
 `--max-files` overrides the profile limit for the current run.
 
-## Deterministic vs suspicious analysis
-
-- deterministic rules always run on scanned text content
-
-The active profile selects registry rules. The current secret and unsafe rules
-also match prose and placeholders, so their findings require review. Findings
-include a line number when the matching rule identifies a source line.
-
-
 ## Built-in rule library
 
-The current built-in deterministic registry includes 19 rules grouped into:
-
-- maintainability
-- modernization
-- reliability
-- security
-
-This is still intentionally much smaller than large external ecosystems such as Semgrep, but it is broad enough to cover common first-pass repository risks across Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash.
-
-The current priority is quality and signal density rather than raw rule count. New rules should land with:
-
-- explicit category and severity
-- line-aware findings whenever possible
-- language-conscious matching
-- tests demonstrating both detection and likely false-positive suppression
+The active profile selects from ten lexical rules. Each finding has a line
+number. Comments and string literals are masked where appropriate, but the
+scanner does not perform parsing, data-flow analysis, or whole-program review.
+See `docs/rules.md` for scope, examples, and corpus measurements.
 
 ## Summary-only mode
 
