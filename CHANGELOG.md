@@ -7,6 +7,10 @@
 - Replace conflicting and non-enforcing workflows with a single CI workflow for formatting, clippy, tests, and an installation smoke check.
 - Track the Cargo lockfile and stop tracking generated C build outputs and scan caches.
 
+### Tests
+
+- Characterize scan output and current rule behavior using isolated fixture trees.
+
 ## [1.0.0] - 2026-05-19
 
 ### Added

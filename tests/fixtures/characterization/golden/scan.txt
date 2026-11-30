@@ -1,0 +1,12 @@
+schema_version=2
+root=<ROOT>
+profile=quick
+profile_source=builtin
+command=disabled
+worker=disabled
+provider=disabled@builtin
+files_discovered=1
+files_scanned=1
+files_selected=1
+findings=3
+summary=Scanned 1 files (1 scanned), 3 findings in <DURATION>ms

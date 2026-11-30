@@ -76,6 +76,23 @@ green. No clean-checkout post-change check is claimed yet.
   command above now reports 5,549 lines, down 11 from formatting; `rg -c
   '^name = ' Cargo.lock` reports 206 locked packages, with no dependency change.
 
+### Slice 1 verification
+
+- `cargo test -p dn-cli --test characterization`: the seven fixture-based
+  tests pass, including normalized JSON, text, and Markdown goldens and two
+  consecutive scans (`apps/dn-cli/tests/characterization.rs:106`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` all exit 0. `cargo test
+  --workspace` passes 7 characterization, 21 existing CLI, and 15 runtime
+  tests with no failures.
+- The corpus includes clean code, fictional credentials, SQL and shell
+  concatenation, weak hashing, empty handlers, wildcard imports, TODO,
+  prose, hidden and empty inputs; the test generates a 21 KiB file and binary
+  bytes from the checked-in hex fixture (`apps/dn-cli/tests/characterization.rs:160`).
+- `wc -l apps/dn-cli/tests/characterization.rs`: 344 test lines added; runtime
+  Rust LOC and the 206-package lockfile remain unchanged. Cache hashes still
+  match Slice 0 (`sha256sum .dn-cache tests/c/.dn-cache`).
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the

@@ -11,6 +11,7 @@ If you are working on profile/runtime behavior, add tests under:
 
 - `crates/dn-runtime/src/lib.rs` unit tests for profile loading and scan semantics.
 - `apps/dn-cli/tests/cli.rs` integration tests for CLI-facing behavior.
+- `apps/dn-cli/tests/characterization.rs` and `tests/fixtures/characterization/` for output and scan characterization.
 
 Use trusted local fixtures when testing profile behavior; avoid loading unknown profiles from untrusted sources in CI.
 
