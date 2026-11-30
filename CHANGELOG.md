@@ -10,6 +10,7 @@
 - Remove mock and Ollama provider review, AI profile settings, and the HTTP client; schema v2 provider status is always disabled.
 - Remove all external workers, worker profiles and protocol crates, and `--python-worker`; schema v2 worker status is always disabled. Worker-specific kernel, Java, TypeScript, and Python findings are no longer available.
 - Remove the `kernel-c` built-in and profile file with their kernel-specific file selection.
+- Remove persistent scan caching and its SHA-256 dependency; existing cache files are left untouched.
 
 ### Tests
 

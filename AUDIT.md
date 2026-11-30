@@ -127,9 +127,9 @@ green. No clean-checkout post-change check is claimed yet.
   diff --stat 7adb555`). The schema-v2 provider object stays present with
   `enabled`, `used`, and `strict` false and `mode` set to `disabled`
   (`crates/dn-runtime/src/lib.rs:1651`, `apps/dn-cli/tests/cli.rs:91`).
-- Cache version 4 rejected prior cached provider findings; the regression test
-  constructs a version 3 provider entry (`crates/dn-runtime/src/lib.rs:1473`,
-  `git show 3fd0904:crates/dn-runtime/src/lib.rs | rg SCAN_CACHE_VERSION`).
+- Cache version 4 rejected prior cached provider findings; the historical
+  regression test constructed a version 3 entry (`git show
+  3fd0904:crates/dn-runtime/src/lib.rs | rg 'old_provider_cache|SCAN_CACHE_VERSION'`).
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D
   warnings`: exit 0. `cargo test --workspace`: 8 characterization, 21 CLI,
   and 16 runtime tests passed. `sh scripts/install-smoke.sh`: exit 0.
@@ -145,7 +145,8 @@ green. No clean-checkout post-change check is claimed yet.
   names and types (`crates/dn-runtime/src/lib.rs:1389`,
   `apps/dn-cli/tests/cli.rs:91`). `--python-worker` is rejected
   (`apps/dn-cli/tests/cli.rs:123`); worker-specific findings are lost.
-  Version 5 invalidates cached worker findings (`crates/dn-runtime/src/lib.rs:108`).
+  Version 5 invalidated cached worker findings (`git show
+  6f415e9:crates/dn-runtime/src/lib.rs | rg SCAN_CACHE_VERSION`).
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
   warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
   --workspace` passes 8 characterization, 18 CLI, and 15 runtime tests.
@@ -162,6 +163,19 @@ green. No clean-checkout post-change check is claimed yet.
   warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
   --workspace` passes 8 characterization, 19 CLI, and 15 runtime tests.
 - Source Rust LOC is 3,413, down 65; the lockfile remains at 83 packages.
+
+### Slice 3: cache removal
+
+- Scans no longer read or write persistent cache data; a fixture verifies both
+  absence of a new cache and preservation of existing bytes across repeated
+  scans (`apps/dn-cli/tests/characterization.rs:140`). The SHA-256 cache
+  dependency was removed (`crates/dn-runtime/Cargo.toml`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
+  --workspace` passes 9 characterization, 19 CLI, and 14 runtime tests.
+- Source Rust LOC is 3,287, down 126; `rg -c '^name = ' Cargo.lock` is 74,
+  down 9. The two pre-existing cache hashes remain unchanged (`sha256sum
+  .dn-cache tests/c/.dn-cache`).
 
 ### Actual scans
 

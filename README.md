@@ -100,8 +100,7 @@ Markdown output is meant to be pasted into issues, PRs, or internal engineering 
 `dn-kernel` focuses on a few things deliberately:
 
 - deterministic repository scanning
-- `--fast` mode with reduced rule coverage and cache reuse
-- content-hashed `.dn-cache` entries
+- `--fast` mode with reduced rule coverage
 - `.dn/ignore` glob support
 - profile-driven behavior
 - bounded analysis with explicit file and byte limits

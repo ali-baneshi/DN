@@ -4,7 +4,6 @@ use anyhow::{anyhow, Context, Result};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
@@ -86,26 +85,6 @@ impl Default for ScanOptions {
         }
     }
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CacheEntry {
-    size: u64,
-    modified: u64,
-    content_hash: String,
-    findings: Vec<Finding>,
-    content_preview: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-struct ScanCache {
-    #[serde(default)]
-    version: u32,
-    #[serde(default)]
-    trusted: bool,
-    files: std::collections::HashMap<String, CacheEntry>,
-}
-
-const SCAN_CACHE_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -534,61 +513,6 @@ fn is_ignored_by_rules(path: &Path, rules: &[String]) -> bool {
             Err(_) => false,
         }
     })
-}
-
-fn cache_path(root: &Path) -> PathBuf {
-    root.join(".dn-cache")
-}
-
-fn load_cache(root: &Path) -> ScanCache {
-    let mut cache: ScanCache = fs::read_to_string(cache_path(root))
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
-    if cache.version != SCAN_CACHE_VERSION {
-        cache = ScanCache {
-            version: SCAN_CACHE_VERSION,
-            ..Default::default()
-        };
-    }
-    // Only use cache if it's marked as trusted (written by us)
-    if !cache.trusted {
-        cache = ScanCache {
-            version: SCAN_CACHE_VERSION,
-            ..Default::default()
-        };
-    }
-    cache
-}
-
-fn save_cache(root: &Path, cache: &ScanCache) {
-    if let Some(parent) = cache_path(root).parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let mut cache = cache.clone();
-    cache.version = SCAN_CACHE_VERSION;
-    cache.trusted = true; // Mark cache as trusted when we write it
-    if let Ok(raw) = serde_json::to_string(&cache) {
-        // Write to temporary file first, then atomically rename
-        let temp_path = cache_path(root).with_extension("tmp");
-        if fs::write(&temp_path, raw).is_ok() {
-            // Try to sync to disk for durability
-            let _ = fs::File::open(&temp_path).and_then(|file| file.sync_all());
-            let _ = fs::rename(&temp_path, cache_path(root));
-        }
-    }
-}
-
-fn content_cache_hash(content: &str) -> String {
-    let bytes = content.as_bytes();
-    let slice = if bytes.len() > 4096 {
-        &bytes[..4096]
-    } else {
-        bytes
-    };
-    let mut hasher = Sha256::new();
-    hasher.update(slice);
-    format!("{:x}", hasher.finalize())
 }
 
 fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
@@ -1102,7 +1026,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         ProfileSource::Loaded(path) => format!("file:{}", path.display()),
     };
     let ignore_rules = load_ignore_rules(&root_path);
-    let mut cache = load_cache(&root_path);
 
     let (include_set, exclude_set) = build_selectors(&profile).context("build selector")?;
     let mut walk = WalkBuilder::new(&root_path);
@@ -1195,31 +1118,8 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         total_bytes = total_bytes.saturating_add(size);
 
         let rel_path = relative.to_string_lossy().to_string();
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs())
-            .unwrap_or(0);
-
         match read_text_preview(&path, profile.limits.max_file_read_bytes) {
             Ok(content) => {
-                let content_hash = content_cache_hash(&content);
-                if let Some(entry) = cache.files.get(&rel_path) {
-                    if entry.size == size
-                        && entry.modified == modified
-                        && entry.content_hash == content_hash
-                    {
-                        files.push(FileEntry {
-                            path: rel_path.clone(),
-                            size,
-                            findings: entry.findings.clone(),
-                            content_preview: entry.content_preview.clone(),
-                        });
-                        continue;
-                    }
-                }
-
                 let language = detect_language(&path);
                 let mut findings: Vec<Finding> = rules::analyze_registered_rules(
                     &path.to_string_lossy(),
@@ -1258,22 +1158,10 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     severity_rank(normalize_severity(&b.severity))
                         .cmp(&severity_rank(normalize_severity(&a.severity)))
                 });
-                cache.files.insert(
-                    rel_path,
-                    CacheEntry {
-                        size,
-                        modified,
-                        content_hash,
-                        findings: files[file_index].findings.clone(),
-                        content_preview: files[file_index].content_preview.clone(),
-                    },
-                );
             }
             Err(err) => errors.push(format!("read {}: {err}", rel_path)),
         }
     }
-
-    save_cache(&root_path, &cache);
 
     let files_selected = files.len();
     let mut severity = SeverityStats {
@@ -1402,20 +1290,6 @@ mod tests {
         let (profile, _) = load_profile("quick", Path::new(".")).unwrap();
         assert_eq!(profile.name, "quick");
         assert!(profile.limits.max_files > 0);
-    }
-
-    #[test]
-    fn old_provider_cache_is_not_replayed() {
-        let repo = make_tmp_root("old-provider-cache");
-        write_file(
-            &repo,
-            ".dn-cache",
-            r#"{"version":3,"trusted":true,"files":{"sample.py":{"size":1,"modified":0,"content_hash":"old","findings":[{"severity":"high","rule":"mock-ai-review","message":"old"}],"content_preview":null}}}"#,
-        );
-        let cache = load_cache(&repo);
-        assert_eq!(cache.version, SCAN_CACHE_VERSION);
-        assert!(cache.files.is_empty());
-        let _ = fs::remove_dir_all(repo);
     }
 
     #[test]

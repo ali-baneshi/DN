@@ -137,6 +137,20 @@ fn output_goldens_capture_current_rules_and_formatting() {
 }
 
 #[test]
+fn scans_do_not_create_or_modify_persistent_cache() {
+    let root = noise_root();
+    let first = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
+    assert!(!root.0.join(".dn-cache").exists());
+    root.write(".dn-cache", "user-owned cache data\n");
+    let second = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
+    assert_eq!(first, second);
+    assert_eq!(
+        fs::read_to_string(root.0.join(".dn-cache")).unwrap(),
+        "user-owned cache data\n"
+    );
+}
+
+#[test]
 fn prose_still_produces_high_findings_with_lines() {
     let root = TestRoot::new();
     root.write(
