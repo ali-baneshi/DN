@@ -19,17 +19,15 @@ List the built-in deterministic rule registry. The retained `supports_fix` field
 - `--markdown`: emit markdown report
 - `--content`: include bounded `content_preview`
 - `--hidden`: include hidden files and directories
-- `--fast`: run only the TODO and unsafe checks
 - `--fail-on <none|info|low|medium|high|critical>`: return exit code `2` when threshold is reached
 - `--summary-only`: keep summary/stats/diagnostics but emit an empty `files` array in JSON
-- `--strict-integrations`: accepted but has no effect
 - `--max-files <n>`: override profile file limit for this run
 
 ## Exit codes
 
 - `0`: success, no threshold trip
-- `1`: scan/runtime/configuration failure
-- `2`: threshold was tripped or argument parsing failed
+- `1`: scan, runtime, configuration, argument, or output failure
+- `2`: threshold was tripped, including with `--summary-only`
 
 ## Examples
 

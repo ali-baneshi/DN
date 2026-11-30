@@ -17,8 +17,13 @@ Top-level fields:
 - `stats`
 - `integrations`
 - `diagnostics`
-- `files`
-- `summary`
+- `root`, `profile`, `provider`, `worker`, `profile_source`: strings
+- `files_discovered`, `files_scanned`, `files_selected`, `files_skipped`,
+  `total_files`, `total_bytes`, `skipped_large_files`, `duration_ms`: numbers
+- `truncated`: boolean
+- `errors`, `files`: arrays
+- `severity_breakdown`: object
+- `summary`: string
 
 ### `metadata`
 
@@ -26,7 +31,6 @@ Top-level fields:
 - `profile`
 - `profile_source`
 - `command`
-- `output_format`
 - `summary_only`
 - `duration_ms`
 - `truncated`
@@ -37,9 +41,6 @@ Top-level fields:
 - `files_scanned`
 - `files_selected`
 - `files_skipped`
-- `total_files`
-- `total_bytes`
-- `skipped_large_files`
 - `findings_total`
 - `severity_breakdown`
 
@@ -54,7 +55,7 @@ Each reports enablement, mode, strictness, and usage. Both objects are retained 
 
 ### `diagnostics`
 
-Structured diagnostics replace the old free-form `errors` list.
+Structured diagnostics accompany the retained free-form `errors` list.
 
 Each item contains:
 
@@ -70,10 +71,8 @@ Each file entry contains:
 
 - `path`
 - `size`
-- `language` optional
 - `findings`
 - `content_preview` optional
-- `integration_notes` optional
 
 Each finding contains:
 
@@ -84,7 +83,15 @@ Each finding contains:
 - `line` optional
 - `source` optional
 
-Local deterministic findings may also include `line` when the scanner can identify a concrete source line.
+Local deterministic findings include `line` when the scanner can identify a concrete source line.
+
+`--summary-only` leaves `files` empty while preserving all counts, severity
+totals, diagnostics, and threshold behavior. File counts and findings totals
+agree with text and Markdown. Direct file targets use their basename.
+
+Directory traversal visits names in sorted order within each directory before
+applying limits. Findings are sorted by descending severity within each file;
+rules of equal severity retain registry order.
 
 ## Text output
 

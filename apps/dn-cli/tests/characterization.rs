@@ -200,14 +200,13 @@ fn profile_file_limit_is_honored_without_a_cli_override() {
 }
 
 #[test]
-fn fast_mode_only_reports_its_two_enabled_rules() {
+fn obsolete_flags_are_rejected_as_argument_errors() {
     let root = noise_root();
-    let report = json_report(&root.scan(&["--profile", "strict", "--fast", "--json"]));
-    let findings = report["files"][0]["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 2);
-    assert!(findings
-        .iter()
-        .all(|finding| finding["rule"] == "todo-comment" || finding["rule"] == "unsafe-usage"));
+    for flag in ["--fast", "--strict-integrations", "--md", "--python-worker"] {
+        let output = root.scan(&[flag]);
+        assert_eq!(output.status.code(), Some(1), "{flag}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains(flag));
+    }
 }
 
 #[test]
@@ -388,7 +387,7 @@ fn hidden_content_and_file_limits_follow_flags() {
 }
 
 #[test]
-fn thresholds_and_summary_only_characterize_current_exits() {
+fn thresholds_also_apply_to_summary_only_reports() {
     for (threshold, expected) in [
         ("none", 0),
         ("info", 2),
@@ -410,10 +409,11 @@ fn thresholds_and_summary_only_characterize_current_exits() {
         "high",
         "--json",
     ]);
-    let report = json_report(&output);
+    assert_eq!(output.status.code(), Some(2));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["stats"]["findings_total"], 4);
     assert_eq!(report["stats"]["files_selected"], 1);
-    assert_eq!(report["files_selected"], 0);
+    assert_eq!(report["files_selected"], 1);
     assert_eq!(report["files"], json!([]));
 }
 
@@ -449,7 +449,7 @@ fn empty_missing_single_file_and_invalid_profile_are_characterized() {
         &root.0.join("noise.py"),
         &["--profile", "strict", "--json"],
     ));
-    assert_eq!(report["files"][0]["path"], "");
+    assert_eq!(report["files"][0]["path"], "noise.py");
 }
 
 #[test]

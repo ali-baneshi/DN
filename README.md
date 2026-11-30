@@ -26,18 +26,16 @@ dn-cli rules --json
 
 - `--profile <NAME|PATH>` selects a built-in or TOML profile.
 - `--json` emits schema-v2 JSON; `--markdown` emits Markdown. They conflict.
-- `--content` includes a bounded preview of each file.
+- `--content` includes a bounded preview of each file in JSON.
 - `--hidden` includes hidden paths subject to ignore rules.
 - `--fail-on <none|info|low|medium|high|critical>` sets the failure threshold.
 - `--summary-only` omits file entries from the report.
 - `--max-files <N>` sets a positive file limit for this scan.
-- `--fast` temporarily restricts checks to the TODO and unsafe rules.
-- `--strict-integrations` is accepted but has no effect.
 
 Use `dn-cli --help`, `dn-cli scan --help`, or `dn-cli rules --help` for the
 command-line reference. Exit code `0` means success, `1` means a runtime or
-configuration error, and `2` means the threshold was reached or argument
-parsing failed.
+configuration or argument error, and `2` means the threshold was reached.
+`--summary-only` retains counts and still applies `--fail-on`.
 
 ## Profiles
 
@@ -49,7 +47,10 @@ A named profile at `<scan-root>/.dn/profiles/<name>.toml` takes precedence over 
 built-in of the same name. Pass a TOML file path to `--profile` for an explicit
 configuration. YAML and inheritance are not supported. See `docs/profiles.md`.
 
-Traversal respects ignore rules and configured file and byte limits. Rule
+Traversal respects ignore rules and configured file and byte limits. Direct
+file targets are supported. Directory entries are visited in sorted order at
+each level; file and byte limits are applied in that order. Binary and invalid
+UTF-8 inputs are skipped by default. Rule
 results can include false positives, including prose and placeholders. Use
 `dn-cli rules --json` to inspect current IDs and severities. `docs/output.md`
 describes the report, and `docs/architecture.md` describes the data flow.

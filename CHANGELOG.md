@@ -15,6 +15,8 @@
 - Replace the profile zoo with `default`, `strict`, and local TOML; remove YAML, inheritance, and profile-enabled content previews. Local profiles override built-ins and file limits apply unless overridden by `--max-files`.
 - Remove the untested composite action and obsolete profile examples.
 - Remove unused tracing, error, and serialization dependencies from the workspace manifests.
+- Align text, Markdown, and JSON counts and command names; summary-only threshold checks use the retained totals. Argument and output failures now exit with code 1, reserving code 2 for `--fail-on`.
+- Remove the obsolete `--fast`, `--strict-integrations`, and `--md` flags. Sort directory traversal before limits, identify direct files by basename, and skip binary or invalid UTF-8 inputs by default.
 
 ### Tests
 

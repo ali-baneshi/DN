@@ -25,7 +25,7 @@ Rules:
 
 - `0`: success
 - `1`: runtime/config failure
-- `2`: threshold reached with `--fail-on`, or argument parsing failed
+- `2`: threshold reached with `--fail-on`; argument failures use `1`
 
 ## Stable change policy
 

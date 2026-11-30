@@ -66,8 +66,6 @@ pub struct ScanOptions {
     #[serde(default)]
     pub summary_only: bool,
     #[serde(default)]
-    pub fast: bool,
-    #[serde(default)]
     pub format: OutputFormat,
 }
 
@@ -79,7 +77,6 @@ impl Default for ScanOptions {
             include_content: false,
             max_files: 0,
             summary_only: false,
-            fast: false,
             format: OutputFormat::Text,
         }
     }
@@ -340,12 +337,6 @@ impl RuntimeProfile {
     }
 }
 
-fn is_path_hidden(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with('.'))
-}
-
 fn load_ignore_rules(root: &Path) -> Vec<String> {
     let path = root.join(".dn/ignore");
     fs::read_to_string(path)
@@ -395,54 +386,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
     }
 }
 
-fn is_text_by_name(path: &Path) -> bool {
-    match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) => matches!(
-            ext,
-            "rs" | "toml"
-                | "md"
-                | "txt"
-                | "json"
-                | "yaml"
-                | "yml"
-                | "py"
-                | "js"
-                | "ts"
-                | "tsx"
-                | "jsx"
-                | "java"
-                | "c"
-                | "h"
-                | "cpp"
-                | "hpp"
-                | "go"
-                | "rb"
-                | "php"
-                | "sh"
-                | "html"
-                | "css"
-                | "sql"
-                | "Dockerfile"
-        ),
-        None => false,
-    }
-}
-
-fn can_read_text_preview(path: &Path, max_bytes: usize) -> bool {
-    let mut file = match fs::File::open(path) {
-        Ok(file) => file,
-        Err(_) => return false,
-    };
-
-    let mut buffer = vec![0u8; max_bytes.max(1)];
-    let read = file.read(&mut buffer).unwrap_or(0);
-    if read == 0 {
-        return true;
-    }
-    buffer.truncate(read);
-    std::str::from_utf8(&buffer).is_ok()
-}
-
 fn detect_language(path: &Path) -> Option<String> {
     match path.extension().and_then(|ext| ext.to_str()) {
         Some("py") => Some("python".to_string()),
@@ -460,45 +403,33 @@ fn detect_language(path: &Path) -> Option<String> {
     }
 }
 
-fn read_text_preview(path: &Path, max_bytes: usize) -> Result<String> {
-    let mut file = fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
-    let mut buffer = vec![0u8; max_bytes];
-    let bytes_read = file
-        .read(&mut buffer)
-        .with_context(|| format!("read {}", path.display()))?;
-    buffer.truncate(bytes_read);
-    String::from_utf8(buffer)
-        .map_err(|err| anyhow!("read text preview {}: {}", path.display(), err))
-}
-
-fn is_text_file(
+fn read_text_preview(
     path: &Path,
-    metadata: &std::fs::Metadata,
+    max_bytes: usize,
+    file_size: u64,
     include_binary: bool,
-    max_read_bytes: usize,
-) -> bool {
-    if include_binary {
-        return true;
+) -> Result<Option<String>> {
+    let file = fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
+    let mut buffer = Vec::new();
+    file.take(max_bytes as u64)
+        .read_to_end(&mut buffer)
+        .with_context(|| format!("read {}", path.display()))?;
+    if !include_binary && buffer.contains(&0) {
+        return Ok(None);
     }
-
-    if is_text_by_name(path) {
-        return true;
+    match String::from_utf8(buffer) {
+        Ok(content) => Ok(Some(content)),
+        Err(error)
+            if error.utf8_error().error_len().is_none()
+                && file_size > error.as_bytes().len() as u64 =>
+        {
+            let valid_length = error.utf8_error().valid_up_to();
+            let mut bytes = error.into_bytes();
+            bytes.truncate(valid_length);
+            Ok(String::from_utf8(bytes).ok())
+        }
+        Err(_) => Ok(None),
     }
-
-    if is_path_hidden(path)
-        && path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| !name.trim_start().is_empty())
-    {
-        return can_read_text_preview(path, max_read_bytes);
-    }
-
-    if metadata.len() == 0 {
-        return true;
-    }
-
-    can_read_text_preview(path, max_read_bytes)
 }
 
 fn normalize_severity(severity: &str) -> &str {
@@ -681,14 +612,16 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         ProfileSource::Builtin => "builtin".to_string(),
         ProfileSource::Loaded(path) => format!("file:{}", path.display()),
     };
-    let ignore_rules = load_ignore_rules(&root_path);
+    let ignore_rules = load_ignore_rules(profile_root);
 
     let (include_set, exclude_set) = build_selectors(&profile).context("build selector")?;
     let mut walk = WalkBuilder::new(&root_path);
     walk.hidden(!profile.include_hidden)
         .git_ignore(true)
         .git_global(true)
-        .parents(true);
+        .require_git(false)
+        .parents(true)
+        .sort_by_file_name(|left, right| left.cmp(right));
 
     let mut files = Vec::new();
     let mut total_bytes = 0u64;
@@ -698,13 +631,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     let mut truncated = false;
     let mut errors = Vec::new();
     for entry in walk.build() {
-        if total_files_scanned >= profile.limits.max_files
-            || total_bytes >= profile.limits.max_total_bytes
-        {
-            truncated = true;
-            break;
-        }
-
         let entry = match entry {
             Ok(entry) => entry,
             Err(err) => {
@@ -731,10 +657,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         }
 
         let path = path.to_path_buf();
-        let relative = match path.strip_prefix(&root_path) {
-            Ok(rel) => rel,
-            Err(_) => path.as_path(),
-        };
+        let relative = path.strip_prefix(profile_root).unwrap_or(&path);
 
         if !is_included(relative, &include_set, &exclude_set) {
             continue;
@@ -744,15 +667,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         }
 
         files_discovered += 1;
-
-        if !is_text_file(
-            &path,
-            &metadata,
-            profile.include_binary,
-            profile.limits.max_file_read_bytes,
-        ) {
-            continue;
-        }
 
         let size = metadata.len();
         if size > profile.limits.max_file_size_bytes {
@@ -770,12 +684,16 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
             break;
         }
 
-        total_files_scanned += 1;
-        total_bytes = total_bytes.saturating_add(size);
-
         let rel_path = relative.to_string_lossy().to_string();
-        match read_text_preview(&path, profile.limits.max_file_read_bytes) {
-            Ok(content) => {
+        match read_text_preview(
+            &path,
+            profile.limits.max_file_read_bytes,
+            size,
+            profile.include_binary,
+        ) {
+            Ok(Some(content)) => {
+                total_files_scanned += 1;
+                total_bytes = total_bytes.saturating_add(size);
                 let language = detect_language(&path);
                 let mut findings: Vec<Finding> = rules::analyze_registered_rules(
                     &path.to_string_lossy(),
@@ -783,11 +701,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     &content,
                 )
                 .into_iter()
-                .filter(|finding| {
-                    profile.rules_enabled(&finding.rule)
-                        && (!options.fast
-                            || matches!(finding.rule.as_str(), "todo-comment" | "unsafe-usage"))
-                })
+                .filter(|finding| profile.rules_enabled(&finding.rule))
                 .collect();
                 let file_index = files.len();
                 findings.retain(|finding| {
@@ -813,7 +727,8 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                         .cmp(&severity_rank(normalize_severity(&a.severity)))
                 });
             }
-            Err(err) => errors.push(format!("read {}: {err}", rel_path)),
+            Ok(None) => {}
+            Err(err) => errors.push(format!("read {}: {err:#}", rel_path)),
         }
     }
 
@@ -851,6 +766,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         })
         .collect();
 
+    let duration_ms = start.elapsed().as_millis();
     Ok(ScanReport {
         schema_version: "2".to_string(),
         metadata: ReportMetadata {
@@ -858,7 +774,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
             profile: profile.name.clone(),
             profile_source: profile_source.clone(),
             command: "scan".to_string(),
-            duration_ms: start.elapsed().as_millis(),
+            duration_ms,
             truncated,
             summary_only: options.summary_only,
         },
@@ -891,7 +807,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         profile_source: profile_source.clone(),
         files_discovered,
         files_scanned: total_files_scanned,
-        files_selected: if options.summary_only { 0 } else { files_selected },
+        files_selected,
         files_skipped,
         total_files: files_discovered,
         total_bytes,
@@ -900,16 +816,14 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         errors,
         files: if options.summary_only { Vec::new() } else { files },
         severity_breakdown: severity,
-        duration_ms: start.elapsed().as_millis(),
+        duration_ms,
         summary: format!(
             "Scanned {files_discovered} files ({total_files_scanned} scanned), {total_findings} findings in {}ms",
-            start.elapsed().as_millis()
+            duration_ms
         ),
         diagnostics,
     })
 }
-
-impl EffectiveProfile {}
 
 #[cfg(test)]
 mod tests {

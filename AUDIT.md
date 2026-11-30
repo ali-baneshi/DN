@@ -224,6 +224,28 @@ green. No clean-checkout post-change check is claimed yet.
   15 CLI, and 14 runtime tests. Source Rust LOC remains 2,518; the lockfile
   contains 53 packages, down 18 (`rg -c '^name = ' Cargo.lock`).
 
+### Slice 4: output and exit contract
+
+- `apps/dn-cli/tests/contract.rs` checks text/Markdown/JSON counts and
+  summary-only behavior, the documented flag set, sorted traversal before
+  limits, exact and oversized files, invalid UTF-8, binary inputs, a symlink
+  loop, an unreadable file, ignore rules, and JSON output failure. The
+  unreadable-file check ran as UID 1000 (`id`); its test skips that assertion
+  when the executing account can read mode-000 files.
+- `apps/dn-cli/tests/characterization.rs` verifies exit codes 0, 1 and 2,
+  removed flags, all public severity thresholds, direct-file basenames, and
+  summary-only threshold gating. Synthetic severity counts additionally cover
+  a critical finding (`apps/dn-cli/src/main.rs`).
+- The JSON golden retains the v2 names and types; text and Markdown goldens
+  now show `command=scan` and actual selected-file counts. Invalid UTF-8 and
+  NUL-containing files are skipped by default, output and read failures return
+  1, and help/version remain successful (`apps/dn-cli/tests/contract.rs`,
+  `CHANGELOG.md`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test --workspace` (53 tests), and
+  `sh scripts/install-smoke.sh` exit 0. Source Rust LOC is 2,518, unchanged
+  from the preceding slice; the lockfile retains 53 packages.
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the
@@ -444,11 +466,10 @@ and justify any excess; no final LOC or precision result is claimed now.
 
 ## Exact surviving contract
 
-These are target decisions, not descriptions of the current CLI. The current
-schema types that must retain their names and JSON types are defined at
-`crates/dn-runtime/src/lib.rs:20`, `crates/dn-runtime/src/lib.rs:238`, and
-`crates/dn-runtime/src/lib.rs:270`; current command declarations are at
-`apps/dn-cli/src/main.rs:21`.
+This is the implemented CLI and JSON contract, except that the surviving
+rule set remains subject to the precision gate. Schema types are defined in
+`crates/dn-runtime/src/lib.rs`; command declarations are in
+`apps/dn-cli/src/main.rs` and exercised by `apps/dn-cli/tests/contract.rs`.
 
 ### Commands and options
 
@@ -462,7 +483,7 @@ dn-cli --version
 ```
 
 - `<PATH>` may be a directory or a single file. A single-file result uses its
-  basename rather than the current empty path.
+  basename.
 - `--profile` defaults to `default`. The built-ins are `default` and `strict`.
   Both enable all existing rules that pass the precision gate; `default`
   reports low and higher severity, and `strict` also reports info. These choices
@@ -507,16 +528,15 @@ incorrect old documentation (`crates/dn-runtime/src/lib.rs:270`).
 | `files[].findings[]` | Strings `severity`, `rule`, `message`; optional strings `category`, `source`; optional unsigned-number `line`. File-level findings may omit a line. |
 | `diagnostics[]` | Strings `level`, `source`, `code`, `message`; optional string `path`. |
 
-The schema's optionality comes from the existing Serde annotations
-(`crates/dn-runtime/src/lib.rs:20`, `crates/dn-runtime/src/lib.rs:238`,
-`crates/dn-runtime/src/lib.rs:251`). Both selected-file counters and all
-representations report the same actual count, even in summary-only mode. The
-current inconsistency is at `crates/dn-runtime/src/lib.rs:1835` and
-`crates/dn-runtime/src/lib.rs:1850`.
+The schema's optionality comes from the Serde annotations in
+`crates/dn-runtime/src/lib.rs`. Both selected-file counters and all
+representations report the same actual count, even in summary-only mode
+(`apps/dn-cli/tests/contract.rs`).
 
 Directory traversal respects ignore rules, hidden-file selection and configured
 file/byte bounds; symlinks are not followed. Selection is ordered by relative
-path before the file limit, and findings have specified stable tie-breaks.
+name within each directory before the file limit, and findings retain registry
+order among equal severities (`crates/dn-runtime/src/lib.rs`).
 Consecutive equivalent JSON scans match after normalizing both `duration_ms`
 fields and the elapsed duration embedded in `summary`; test-root paths are
 also normalized for portable goldens. The current source emits elapsed time in

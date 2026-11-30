@@ -5,7 +5,10 @@
 - Root: `<ROOT>`
 - Profile: `strict`
 - Profile source: `builtin`
-- Worker mode: `disabled`
+- Command: `scan`
+- Files discovered: 1
+- Files scanned: 1
+- Files selected: 1
 - Duration: <DURATION>ms
 - Truncated: false
 - Summary only: false
