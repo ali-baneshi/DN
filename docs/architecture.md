@@ -17,7 +17,7 @@
 ## Data flow
 
 1. CLI selects command, root, profile, output mode, and scan flags.
-2. Runtime resolves the effective profile from builtin or local sources.
+2. Runtime resolves a built-in or local TOML profile.
 3. Runtime validates the profile and emits warnings/errors as diagnostics.
 4. Scanner builds include/exclude selectors and walks files.
 5. Each candidate file is:

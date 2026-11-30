@@ -190,6 +190,27 @@ green. No clean-checkout post-change check is claimed yet.
 - Source Rust LOC is 2,833, down 454; the lockfile remains at 74 packages.
   Source rewriting and exit code 3 are retired (`CHANGELOG.md`).
 
+### Slice 3: profile simplification
+
+- Built-ins are `default` (low and above) and `strict` (including info), with
+  all registry rules enabled and previews requiring `--content`
+  (`apps/dn-cli/tests/characterization.rs:154`). Named local TOML overrides a
+  built-in, and explicit TOML and a single file's parent profile work
+  (`crates/dn-runtime/src/lib.rs:992`, `apps/dn-cli/tests/characterization.rs:170`).
+- YAML, inheritance, unknown rules, and zero limits are rejected
+  (`crates/dn-runtime/src/lib.rs:969`); a local file limit is honored without
+  a CLI override (`apps/dn-cli/tests/characterization.rs:190`). The old
+  profile zoo, YAML dependency, examples, and untested action were removed
+  (`git diff --stat d2fc930`).
+- The golden profile changed from `quick` to `strict`; `hardcoded-value` is
+  now also enabled and matches the same second line, so the total grows from
+  three to four. This remains a known false-positive issue for the precision
+  slice (`tests/fixtures/characterization/golden/scan.json`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
+  --workspace` passes 13 characterization, 15 CLI, and 14 runtime tests.
+  Source Rust LOC is 2,518, down 315; the lockfile has 71 packages, down 3.
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the

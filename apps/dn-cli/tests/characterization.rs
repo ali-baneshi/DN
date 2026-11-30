@@ -114,8 +114,8 @@ fn normalize_text(output: &Output, root: &Path) -> String {
 #[test]
 fn output_goldens_capture_current_rules_and_formatting() {
     let root = noise_root();
-    let json = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
-    let repeated = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
+    let json = normalize_json(&root.scan(&["--profile", "strict", "--json"]));
+    let repeated = normalize_json(&root.scan(&["--profile", "strict", "--json"]));
     assert_eq!(json, repeated);
     let expected: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/characterization/golden/scan.json"
@@ -123,13 +123,13 @@ fn output_goldens_capture_current_rules_and_formatting() {
     .unwrap();
     assert_eq!(json, expected);
 
-    let text = normalize_text(&root.scan(&["--profile", "quick"]), &root.0);
+    let text = normalize_text(&root.scan(&["--profile", "strict"]), &root.0);
     assert_eq!(
         text,
         include_str!("../../../tests/fixtures/characterization/golden/scan.txt")
     );
 
-    let markdown = normalize_text(&root.scan(&["--profile", "quick", "--markdown"]), &root.0);
+    let markdown = normalize_text(&root.scan(&["--profile", "strict", "--markdown"]), &root.0);
     assert_eq!(
         markdown,
         include_str!("../../../tests/fixtures/characterization/golden/scan.md")
@@ -139,15 +139,75 @@ fn output_goldens_capture_current_rules_and_formatting() {
 #[test]
 fn scans_do_not_create_or_modify_persistent_cache() {
     let root = noise_root();
-    let first = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
+    let first = normalize_json(&root.scan(&["--profile", "strict", "--json"]));
     assert!(!root.0.join(".dn-cache").exists());
     root.write(".dn-cache", "user-owned cache data\n");
-    let second = normalize_json(&root.scan(&["--profile", "quick", "--json"]));
+    let second = normalize_json(&root.scan(&["--profile", "strict", "--json"]));
     assert_eq!(first, second);
     assert_eq!(
         fs::read_to_string(root.0.join(".dn-cache")).unwrap(),
         "user-owned cache data\n"
     );
+}
+
+#[test]
+fn built_in_profiles_set_severity_without_enabling_content() {
+    let root = TestRoot::new();
+    root.write("todo.py", "# TODO: follow up\n");
+    let default = json_report(&root.scan(&["--json"]));
+    assert_eq!(default["profile"], "default");
+    assert_eq!(default["stats"]["findings_total"], 0);
+    assert!(default["files"][0].get("content_preview").is_none());
+    let strict = json_report(&root.scan(&["--profile", "strict", "--json"]));
+    assert_eq!(strict["profile"], "strict");
+    assert_eq!(strict["stats"]["severity_breakdown"]["info"], 1);
+    assert!(strict["files"][0].get("content_preview").is_none());
+    let content = json_report(&root.scan(&["--profile", "strict", "--content", "--json"]));
+    assert!(content["files"][0]["content_preview"].is_string());
+}
+
+#[test]
+fn single_file_uses_parent_profile_and_explicit_toml() {
+    let root = TestRoot::new();
+    root.write("source.py", "# TODO: check\n");
+    root.write(
+        ".dn/profiles/default.toml",
+        "name = 'local-default'\n[output]\nseverity_threshold = 'info'\n",
+    );
+    let path = root.0.join("source.py");
+    let local = json_report(&scan(&path, &["--json"]));
+    assert_eq!(local["profile"], "local-default");
+    assert_eq!(local["stats"]["severity_breakdown"]["info"], 1);
+    let explicit = root.0.join(".dn/profiles/default.toml");
+    let named = json_report(&scan(
+        &path,
+        &["--profile", explicit.to_str().unwrap(), "--json"],
+    ));
+    assert_eq!(named["profile"], "local-default");
+}
+
+#[test]
+fn profile_file_limit_is_honored_without_a_cli_override() {
+    let root = TestRoot::new();
+    root.write("first.py", "pass\n");
+    root.write("second.py", "pass\n");
+    root.write(
+        ".dn/profiles/limited.toml",
+        "name = 'limited'\n[limits]\nmax_files = 1\n",
+    );
+    let report = json_report(&root.scan(&["--profile", "limited", "--json"]));
+    assert_eq!(report["files_scanned"], 1);
+}
+
+#[test]
+fn fast_mode_only_reports_its_two_enabled_rules() {
+    let root = noise_root();
+    let report = json_report(&root.scan(&["--profile", "strict", "--fast", "--json"]));
+    let findings = report["files"][0]["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 2);
+    assert!(findings
+        .iter()
+        .all(|finding| finding["rule"] == "todo-comment" || finding["rule"] == "unsafe-usage"));
 }
 
 #[test]
@@ -157,7 +217,7 @@ fn prose_still_produces_high_findings_with_lines() {
         "prose.md",
         include_str!("../../../tests/fixtures/characterization/prose.md"),
     );
-    let report = json_report(&root.scan(&["--profile", "quick", "--json"]));
+    let report = json_report(&root.scan(&["--profile", "strict", "--json"]));
     let findings = report["files"][0]["findings"].as_array().unwrap();
     for rule in ["unsafe-usage", "possible-secret"] {
         assert!(findings.iter().any(|finding| {
@@ -284,7 +344,7 @@ fn fixture_tree_covers_code_binary_hidden_and_large_files() {
     root.write("large.txt", "x".repeat(21 * 1024));
     fs::create_dir(root.0.join("empty")).unwrap();
 
-    let report = json_report(&root.scan(&["--profile", "quick", "--json"]));
+    let report = json_report(&root.scan(&["--profile", "strict", "--json"]));
     let paths = report["files"]
         .as_array()
         .unwrap()
@@ -313,7 +373,7 @@ fn hidden_content_and_file_limits_follow_flags() {
     let root = noise_root();
     root.write(".hidden.py", "password = 'fictional'\n");
     let report =
-        json_report(&root.scan(&["--profile", "quick", "--hidden", "--content", "--json"]));
+        json_report(&root.scan(&["--profile", "strict", "--hidden", "--content", "--json"]));
     assert!(report["files"]
         .as_array()
         .unwrap()
@@ -322,7 +382,7 @@ fn hidden_content_and_file_limits_follow_flags() {
 
     let limited = noise_root();
     limited.write("second.py", "pass\n");
-    let report = json_report(&limited.scan(&["--profile", "quick", "--max-files", "1", "--json"]));
+    let report = json_report(&limited.scan(&["--profile", "strict", "--max-files", "1", "--json"]));
     assert_eq!(report["files_scanned"], 1);
     assert!(!limited.scan(&["--max-files", "0"]).status.success());
 }
@@ -338,20 +398,20 @@ fn thresholds_and_summary_only_characterize_current_exits() {
         ("critical", 0),
     ] {
         let root = noise_root();
-        let output = root.scan(&["--profile", "quick", "--fail-on", threshold]);
+        let output = root.scan(&["--profile", "strict", "--fail-on", threshold]);
         assert_eq!(output.status.code(), Some(expected), "{threshold}");
     }
     let root = noise_root();
     let output = root.scan(&[
         "--profile",
-        "quick",
+        "strict",
         "--summary-only",
         "--fail-on",
         "high",
         "--json",
     ]);
     let report = json_report(&output);
-    assert_eq!(report["stats"]["findings_total"], 3);
+    assert_eq!(report["stats"]["findings_total"], 4);
     assert_eq!(report["stats"]["files_selected"], 1);
     assert_eq!(report["files_selected"], 0);
     assert_eq!(report["files"], json!([]));
@@ -360,7 +420,7 @@ fn thresholds_and_summary_only_characterize_current_exits() {
 #[test]
 fn empty_missing_single_file_and_invalid_profile_are_characterized() {
     let empty = TestRoot::new();
-    let report = json_report(&empty.scan(&["--profile", "quick", "--json"]));
+    let report = json_report(&empty.scan(&["--profile", "strict", "--json"]));
     assert_eq!(report["files_discovered"], 0);
     assert!(report["files"].as_array().unwrap().is_empty());
 
@@ -387,7 +447,7 @@ fn empty_missing_single_file_and_invalid_profile_are_characterized() {
 
     let report = json_report(&scan(
         &root.0.join("noise.py"),
-        &["--profile", "quick", "--json"],
+        &["--profile", "strict", "--json"],
     ));
     assert_eq!(report["files"][0]["path"], "");
 }

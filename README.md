@@ -1,346 +1,61 @@
-dn-kernel
+# dn-kernel
 
-[![Rust](https://img.shields.io/badge/Rust-CLI%20%26%20runtime-000000?logo=rust)](https://www.rust-lang.org/)
-[![TOML](https://img.shields.io/badge/TOML-profiles-9C4121)](https://toml.io/)
-[![YAML](https://img.shields.io/badge/YAML-profiles-CB171E?logo=yaml&logoColor=white)](https://yaml.org/)
-[![JSON](https://img.shields.io/badge/JSON-schemas%20%26%20protocol-5E5C5C?logo=json&logoColor=white)](https://www.json.org/json-en.html)
-[![Markdown](https://img.shields.io/badge/Markdown-reporting-000000?logo=markdown)](https://www.markdownguide.org/)
-[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
+`dn-cli` scans a repository locally with deterministic text-based rules. It emits
+text, Markdown, or schema-v2 JSON for developers and CI. It does not contact a
+network service, launch workers, or modify source files. Findings are heuristic
+and require review; they are not a replacement for semantic security analysis.
 
-`dn-kernel` is a local-first repository review CLI for scanning source trees and producing structured, repeatable findings for maintainers, reviewers, and CI pipelines.
+## Install
 
-It sits between ad-hoc grep scripts and heavyweight security/review platforms: fast enough to run locally, explicit enough to trust in automation, and small enough to extend without losing control of the trust boundary.
-
-## Technology stack
-
-`dn-kernel` is built with and around these technologies:
-
-- `Rust`: core CLI, runtime, scanner, diagnostics, and report model
-- `TOML` and `YAML`: local and inherited profile definitions
-- `JSON`: machine-readable output, protocol payloads, automation contract
-- `Markdown`: human-readable review reporting and handbook-style docs
-- `GitHub Actions`: formatting, lint, test, and installation checks
-
-## What this tool is
-
-`dn-kernel` is a deterministic repository inspection tool.
-
-Its core model runs deterministic local rules on scanned text files.
-
-The output is designed to be:
-
-- useful on a laptop before opening a pull request
-- stable enough for CI quality gates
-- explicit about failures, skips, and integration behavior
-- reviewable by humans in plain text or Markdown
-- consumable by tooling through schema version `2`
-
-## What this tool is not
-
-`dn-kernel` is intentionally not:
-
-- a full SAST platform
-- a hosted code scanning service
-- an AST-complete analyzer for every supported language
-- a remote-only AI wrapper
-- a secret-management product
-
-If you need deep semantic analysis, taint tracking, or enterprise policy enforcement, treat `dn-kernel` as an earlier review layer rather than a replacement.
-
-## Why this project exists
-
-`dn-kernel` exists to cover a practical gap between opaque AI review tools and brittle one-off scripts:
-
-- local-first review should still be valuable without a remote dependency
-- deterministic rules should remain available even when integrations are disabled
-- failures should surface as diagnostics instead of disappearing into best-effort behavior
-- automation should rely on a versioned output contract rather than scraping logs
-
-## Who it is for
-
-`dn-kernel` is built for:
-
-- maintainers preparing a first public release
-- developers doing a local pre-PR pass
-- reviewers auditing unfamiliar or inherited repositories
-- CI pipelines that need bounded, machine-readable review signals
-- security-minded teams that want a lightweight local-first review layer
-
-## Where it is useful
-
-### 1. Local repository review before opening a PR
-
-Use it when you want a quick pass over a codebase before sending changes for review.
-It is especially useful for catching:
-
-- TODO markers left behind in comments
-- suspicious secret-like assignments
-- obvious hardcoded values
-- hidden-file surprises
-- profile-specific review concerns
-
-### 2. Reviewing unfamiliar or inherited repositories
-
-If you just cloned a new project, took ownership of an older service, or need to inspect vendor/internal code quickly, `dn-kernel` gives you a bounded first pass with clear diagnostics and file/byte limits.
-
-### 3. CI quality gates
-
-With `--json`, `--summary-only`, and `--fail-on`, the tool can be used as a lightweight gate in GitHub Actions or other CI systems.
-
-### 4. Security-minded code inspection
-
-It is not a replacement for dedicated security tooling, but it is useful as a fast review layer for suspicious patterns, secret exposure signals, unsafe usage, and repository hygiene issues.
-
-### 5. Human-readable review artifacts
-
-Markdown output is meant to be pasted into issues, PRs, or internal engineering discussions without post-processing.
-
-## Feature overview
-
-`dn-kernel` focuses on a few things deliberately:
-
-- deterministic repository scanning
-- `--fast` mode with reduced rule coverage
-- `.dn/ignore` glob support
-- profile-driven behavior
-- bounded analysis with explicit file and byte limits
-- structured diagnostics instead of silent failure
-- stable JSON contract for automation
-- readable Markdown for human review
-
-## Analysis model at a glance
-
-### Deterministic local rules
-
-The active profile selects which of the 19 registered rules run on scanned text content:
-
-- maintainability: `todo-comment`, `large-file`, `hard-to-read-function`, `debug-print`, `commented-out-code`, `wildcard-import`
-- modernization: `deprecated-api`
-- reliability: `empty-error-handler`, `network-without-timeout`, `assert-or-panic-in-production`
-- security: `unsafe-usage`, `possible-secret`, `hardcoded-value`, `weak-hash-usage`, `insecure-random`, `shell-command-concatenation`, `sql-string-concatenation`, `path-traversal-join`, `dangerous-deserialization`
-
-The rules use simple text patterns and can report prose or placeholders as findings. Findings include a line number when a rule identifies a specific line; the large-file rule is file-level.
-
-## Rule registry core
-
-The Rust runtime includes a built-in multi-language rule registry for Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash.
-
-The registry includes 19 deterministic rules spanning maintainability, modernization, reliability, and security. The CLI does not modify scanned files.
-
-## Current status
-
-`dn-kernel` `v1.0.0` is the current release version and is intended for local use and CI experiments.
-
-Current guarantees:
-
-- the Rust workspace builds and key runtime/CLI tests pass before release tagging
-- CLI behavior is covered by unit/integration tests
-- schema version `2` is the active JSON compatibility surface
-- worker and provider status are always disabled
-- The CI workflow checks formatting, clippy, tests, and installation
-
-## Quick start
-
-### Build from source
-
-```bash
-cargo build --workspace
-cargo run -p dn-cli -- scan . --profile quick
-```
-
-### Install locally
-
-```bash
+```sh
+cargo build --release
 cargo install --path apps/dn-cli
-dn-cli scan . --profile quick
 ```
 
-## Common commands
+## Usage
 
-```bash
-dn-cli scan . --profile quick
-dn-cli scan . --profile security --json --fail-on medium
+```sh
+dn-cli scan .
+dn-cli scan . --profile strict --json --fail-on high
+dn-cli scan . --markdown --content
+dn-cli rules
 dn-cli rules --json
 ```
 
-## Command surface
+`scan` accepts these options:
 
-Primary commands:
+- `--profile <NAME|PATH>` selects a built-in or TOML profile.
+- `--json` emits schema-v2 JSON; `--markdown` emits Markdown. They conflict.
+- `--content` includes a bounded preview of each file.
+- `--hidden` includes hidden paths subject to ignore rules.
+- `--fail-on <none|info|low|medium|high|critical>` sets the failure threshold.
+- `--summary-only` omits file entries from the report.
+- `--max-files <N>` sets a positive file limit for this scan.
+- `--fast` temporarily restricts checks to the TODO and unsafe rules.
+- `--strict-integrations` is accepted but has no effect.
 
-- `scan <path>`
-- `rules`
-
-Useful flags for `scan`:
-
-- `--profile <name|path>`
-- `--json`
-- `--markdown`
-- `--content`
-- `--hidden`
-- `--fast`
-- `--fail-on <none|info|low|medium|high|critical>`
-- `--summary-only`
-- `--strict-integrations`
-- `--max-files <n>`
-
-## Exit codes
-
-`dn-cli` uses these exit codes:
-
-- `0`: command succeeded and quality threshold was not tripped
-- `1`: runtime, configuration, or scan execution failure
-- `2`: a threshold was reached or argument parsing failed
-
-## JSON schema v2
-
-`--json` emits a versioned report with this top-level shape:
-
-- `schema_version`
-- `metadata`
-- `stats`
-- `integrations`
-- `diagnostics`
-- `files`
-- `summary`
-
-Key notes:
-
-- `metadata` captures the command, root, profile, source, format, truncation, and summary-only mode
-- `stats` captures file counters, total bytes, skipped-large-file counts, and severity totals
-- `integrations` contains disabled worker and provider compatibility objects
-- `diagnostics` is the structured channel for warnings and errors
-- `files` contains per-file findings, language hints, optional previews, and integration notes
-- local findings may include `line` when the scanner could identify a specific source line
-
-For the exact contract, see `docs/output.md` and `docs/compatibility.md`.
+Use `dn-cli --help`, `dn-cli scan --help`, or `dn-cli rules --help` for the
+command-line reference. Exit code `0` means success, `1` means a runtime or
+configuration error, and `2` means the threshold was reached or argument
+parsing failed.
 
 ## Profiles
 
-Built-in profiles include:
+The default `default` profile enables the registry and reports findings from
+low severity upward. `strict` also includes informational findings. Neither
+profile enables content previews; use `--content` explicitly.
 
-- `quick`
-- `security`
-- `architecture`
-- `deep`
-- `performance`
-- `maintainability`
-- `legacy-modernization`
-- `pre-merge`
-- `strict`
-- `educational`
-- `production-readiness`
+A named profile at `<scan-root>/.dn/profiles/<name>.toml` takes precedence over a
+built-in of the same name. Pass a TOML file path to `--profile` for an explicit
+configuration. YAML and inheritance are not supported. See `docs/profiles.md`.
 
-Local profiles are resolved from `<scan-root>/.dn/profiles/<name>.toml|yml|yaml`.
+Traversal respects ignore rules and configured file and byte limits. Rule
+results can include false positives, including prose and placeholders. Use
+`dn-cli rules --json` to inspect current IDs and severities. `docs/output.md`
+describes the report, and `docs/architecture.md` describes the data flow.
 
-Resolution order:
+## Development
 
-1. explicit file path passed to `--profile`
-2. local profile at `<scan-root>/.dn/profiles/<name>.toml|yml|yaml`
-3. built-in profile
-
-### Which profile should I use?
-
-- `quick`: default local pass while iterating
-- `security`: secret/safety-oriented review
-- `pre-merge`: bounded CI gate with a conservative automation posture
-- `production-readiness`: stronger first-release pass for maintainers
-- `legacy-modernization`: broader cleanup pass for inherited or older repositories
-- `strict`: stronger threshold and broader integrated review when you want more noise in exchange for more scrutiny
-
-### Tracked starter profiles
-
-Tracked examples live under `examples/profiles/` and are meant to be copied into `.dn/profiles/` and adjusted:
-
-- `ci-fast.toml`: compact CI gate
-- `my-security.toml`: balanced security-focused local review
-- `maintainer-review.toml`: maintainer-oriented release pass
-- `legacy-audit.toml`: broader legacy cleanup and modernization sweep
-
-## Custom profile workflow
-
-Fastest path for a repository-specific profile:
-
-1. copy the closest file from `examples/profiles/`
-2. place it at `<scan-root>/.dn/profiles/<name>.toml`
-3. run `dn-cli scan <scan-root> --profile <name> --json`
-4. tune rules and limits for your repository
-
-Rule of thumb:
-
-- keep deterministic rules small and explicit for stable CI behavior
-- prefer inheritance over duplicating whole profile bodies
-
-## Trust boundaries and security model
-
-Important hardening choices in this project:
-
-- repository contents are treated as untrusted input
-- symlinks are not followed during scanning
-- profile names and inheritance paths reject traversal-like values
-- profile inheritance depth is bounded
-- `--content` is opt-in because it can surface secrets in output
-- secret-like local rules can flag placeholders and prose
-
-For deeper detail, see `docs/threat-model.md`.
-
-## Distribution and installation
-
-Install from the local source tree with `cargo install --path apps/dn-cli`.
-The remaining packaging scaffolding is not covered by the installation check.
-
-## Current limitations and non-goals
-
-You should be aware of these boundaries when adopting `dn-kernel`:
-
-- rule coverage is intentionally small and explicit, not exhaustive
-- `dn-kernel` should complement, not replace, specialized security tooling
-
-## CI and automation use
-
-A typical CI-oriented command:
-
-```bash
-dn-cli scan . --profile pre-merge --json --summary-only --fail-on medium
-```
-
-This gives a stable schema, compact logs, and a non-zero exit when findings cross the configured threshold.
-
-## Documentation map
-
-Core docs:
-
-- `docs/cli.md`
-- `docs/output.md`
-- `docs/profiles.md`
-- `docs/scanner.md`
-- `docs/architecture.md`
-- `docs/troubleshooting.md`
-- `docs/compatibility.md`
-- `docs/threat-model.md`
-- `docs/development.md`
-- `docs/action.md`
-- `docs/distribution.md`
-
-Project process and metadata:
-
-- `CONTRIBUTING.md`
-- `SECURITY.md`
-- `SUPPORT.md`
-- `RELEASE.md`
-- `CHANGELOG.md`
-- `ROADMAP.md`
-
-## Contributing
-
-Contributions are welcome.
-
-Before changing CLI behavior or report shape:
-
-- update tests in the same change set
-- update docs in the same change set
-- record user-visible changes in `CHANGELOG.md`
-- document compatibility impact in `docs/compatibility.md`
-
-## Security reporting
-
-If you believe you found a security issue, follow `SECURITY.md` instead of filing a public issue immediately.
+Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo test --workspace`, and `sh scripts/install-smoke.sh` before
+submitting changes. See `CONTRIBUTING.md` and `SECURITY.md`.

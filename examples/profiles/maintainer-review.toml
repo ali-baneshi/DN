@@ -1,7 +1,0 @@
-name = "maintainer-review"
-inherits = "production-readiness"
-include_hidden = true
-
-[rules]
-deterministic_rules = ["todo-comment", "possible-secret", "hardcoded-value", "unsafe-usage"]
-prioritize = ["possible-secret", "hardcoded-value", "unsafe-usage"]

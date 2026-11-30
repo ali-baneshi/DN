@@ -39,9 +39,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 ## Useful smoke checks
 
 ```bash
-cargo run -p dn-cli -- scan . --profile quick --json --summary-only
-cargo run -p dn-cli -- scan . --profile security --json --fail-on medium
-cargo run -p dn-cli -- scan . --profile architecture --markdown --content
+cargo run -p dn-cli -- scan . --profile default --json --summary-only
+cargo run -p dn-cli -- scan . --profile strict --json --fail-on medium
+cargo run -p dn-cli -- scan . --profile strict --markdown --content
 cargo run -p dn-cli -- rules --json
 ```
 

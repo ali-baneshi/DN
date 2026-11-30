@@ -34,8 +34,8 @@ List the built-in deterministic rule registry. The retained `supports_fix` field
 ## Examples
 
 ```bash
-dn-cli scan . --profile quick
-dn-cli scan . --profile security --json --fail-on medium
-dn-cli scan . --profile quick --summary-only --json
+dn-cli scan . --profile default
+dn-cli scan . --profile strict --json --fail-on medium
+dn-cli scan . --profile default --summary-only --json
 dn-cli rules --json
 ```

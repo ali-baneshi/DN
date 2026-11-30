@@ -26,7 +26,7 @@ enum Commands {
 struct ScanCommand {
     /// Path to scan (repository root or folder)
     path: String,
-    #[arg(long, default_value = "quick")]
+    #[arg(long, default_value = "default")]
     profile: String,
     #[arg(long, conflicts_with = "markdown")]
     json: bool,
@@ -216,7 +216,7 @@ fn run_scan(command: ScanCommand) {
         profile_name: command.profile.clone(),
         include_hidden: command.hidden,
         include_content: command.content,
-        max_files: command.max_files.unwrap_or(10_000),
+        max_files: command.max_files.unwrap_or(0),
         summary_only: command.summary_only,
         fast: command.fast,
         format: output_format,

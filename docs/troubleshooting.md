@@ -5,20 +5,14 @@
 Use a known profile name:
 
 ```bash
-cargo run -p dn-cli -- scan . --profile quick
+cargo run -p dn-cli -- scan . --profile default
 ```
 
-If using a local profile, ensure the file is under `<root>/.dn/profiles/<name>.toml|yml|yaml`.
-
-If you are building a new custom profile, start from `examples/profiles/` and scan with it:
-
-```bash
-dn-cli scan . --profile examples/profiles/ci-fast.toml
-```
+If using a named local profile, ensure the file is under `<root>/.dn/profiles/<name>.toml`.
 
 ## Too many false positives
 
-- prefer `pre-merge` or a trimmed custom profile in CI rather than the broadest local profile
+- use a custom profile with a smaller rule set
 - review placeholder and prose matches; the current rules do not suppress them
 
 ## Missed suspicious files

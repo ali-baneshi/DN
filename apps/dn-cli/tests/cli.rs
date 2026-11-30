@@ -63,7 +63,7 @@ fn cli_fail_on_returns_exit_code_2() {
             "scan",
             dir.to_str().unwrap(),
             "--profile",
-            "security",
+            "strict",
             "--json",
             "--fail-on",
             "high",
@@ -117,7 +117,7 @@ fn cli_summary_only_json_empties_files() {
             "scan",
             dir.to_str().unwrap(),
             "--profile",
-            "quick",
+            "strict",
             "--summary-only",
             "--json",
         ])
@@ -138,7 +138,6 @@ fn cli_custom_local_profile_loading_from_scan_root() {
 
     let profile = r#"
 name = "my-security"
-inherits = "security"
 include_hidden = true
 "#;
     fs::write(profile_dir.join("my-security.toml"), profile).unwrap();
@@ -171,7 +170,7 @@ fn cli_markdown_output_is_renderable() {
             dir.to_str().unwrap(),
             "--markdown",
             "--profile",
-            "quick",
+            "strict",
         ])
         .output()
         .unwrap();
@@ -180,7 +179,7 @@ fn cli_markdown_output_is_renderable() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("dn-kernel Review Report"));
     assert!(text.contains("Execution Summary"));
-    assert!(text.contains("Profile: `quick`"));
+    assert!(text.contains("Profile: `strict`"));
 }
 
 #[test]
@@ -193,7 +192,7 @@ fn cli_json_and_markdown_are_mutually_exclusive() {
             "scan",
             dir.to_str().unwrap(),
             "--profile",
-            "quick",
+            "strict",
             "--json",
             "--markdown",
         ])
@@ -216,7 +215,7 @@ fn cli_markdown_reports_empty_findings_cleanly() {
             dir.to_str().unwrap(),
             "--markdown",
             "--profile",
-            "security",
+            "strict",
         ])
         .output()
         .unwrap();
@@ -237,7 +236,7 @@ fn cli_content_preview_is_present_when_requested() {
             dir.to_str().unwrap(),
             "--content",
             "--profile",
-            "quick",
+            "strict",
             "--json",
         ])
         .output()
@@ -258,7 +257,7 @@ fn cli_hidden_default_skips_hidden_paths() {
             "scan",
             dir.to_str().unwrap(),
             "--profile",
-            "quick",
+            "strict",
             "--json",
         ])
         .output()
@@ -282,7 +281,7 @@ fn cli_hidden_flag_includes_hidden_paths() {
             "scan",
             dir.to_str().unwrap(),
             "--profile",
-            "quick",
+            "strict",
             "--hidden",
             "--json",
         ])

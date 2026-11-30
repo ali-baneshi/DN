@@ -4,7 +4,6 @@ use anyhow::{anyhow, Context, Result};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -75,10 +74,10 @@ pub struct ScanOptions {
 impl Default for ScanOptions {
     fn default() -> Self {
         Self {
-            profile_name: "quick".to_string(),
+            profile_name: "default".to_string(),
             include_hidden: false,
             include_content: false,
-            max_files: 10_000,
+            max_files: 0,
             summary_only: false,
             fast: false,
             format: OutputFormat::Text,
@@ -133,9 +132,7 @@ pub struct AnalyzerConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputConfig {
-    #[serde(default)]
-    pub include_content_preview: bool,
-    #[serde(default)]
+    #[serde(default = "default_severity_threshold")]
     pub severity_threshold: String,
 }
 
@@ -154,8 +151,6 @@ pub struct RuntimeProfile {
     #[serde(default)]
     pub output: OutputConfig,
     #[serde(default)]
-    pub inherits: Option<String>,
-    #[serde(default)]
     pub include_hidden: Option<bool>,
 }
 
@@ -170,14 +165,7 @@ pub struct EffectiveProfile {
     pub exclude_globs: Vec<String>,
     pub include_binary: bool,
     pub limits: ScanLimits,
-    pub include_content_preview: bool,
     pub severity_threshold: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ScanProfileSelection {
-    pub root: String,
-    pub chosen_profile: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,11 +254,14 @@ fn default_max_files() -> usize {
 }
 
 fn default_detectors() -> Vec<String> {
-    vec![
-        "todo-comment".to_string(),
-        "unsafe-usage".to_string(),
-        "possible-secret".to_string(),
-    ]
+    rules::rule_specs()
+        .iter()
+        .map(|rule| rule.name.to_string())
+        .collect()
+}
+
+fn default_severity_threshold() -> String {
+    "low".to_string()
 }
 
 impl Default for ScanLimits {
@@ -303,7 +294,7 @@ impl Default for AnalyzerConfig {
     fn default() -> Self {
         Self {
             deterministic_rules: default_detectors(),
-            prioritize: vec!["possible-secret".to_string(), "unsafe-usage".to_string()],
+            prioritize: Vec::new(),
         }
     }
 }
@@ -311,8 +302,7 @@ impl Default for AnalyzerConfig {
 impl Default for OutputConfig {
     fn default() -> Self {
         Self {
-            include_content_preview: false,
-            severity_threshold: "info".to_string(),
+            severity_threshold: default_severity_threshold(),
         }
     }
 }
@@ -320,107 +310,18 @@ impl Default for OutputConfig {
 impl Default for RuntimeProfile {
     fn default() -> Self {
         Self {
-            name: "quick".to_string(),
-            description: "Quick local-only baseline scan".to_string(),
+            name: "default".to_string(),
+            description: "Default deterministic scan".to_string(),
             rules: AnalyzerConfig::default(),
             file_selection: FileSelectionConfig::default(),
             limits: ScanLimits::default(),
             output: OutputConfig::default(),
-            inherits: None,
             include_hidden: None,
         }
     }
 }
 
 impl RuntimeProfile {
-    fn merge(self, parent: &RuntimeProfile) -> RuntimeProfile {
-        RuntimeProfile {
-            name: self.name,
-            include_hidden: if self.include_hidden.is_some() {
-                self.include_hidden
-            } else {
-                parent.include_hidden
-            },
-            description: if self.description.is_empty() {
-                parent.description.clone()
-            } else {
-                self.description
-            },
-            rules: if self.rules.deterministic_rules.is_empty() {
-                parent.rules.clone()
-            } else {
-                AnalyzerConfig {
-                    deterministic_rules: if self.rules.deterministic_rules.is_empty() {
-                        parent.rules.deterministic_rules.clone()
-                    } else {
-                        self.rules.deterministic_rules.clone()
-                    },
-                    prioritize: if self.rules.prioritize.is_empty() {
-                        parent.rules.prioritize.clone()
-                    } else {
-                        self.rules.prioritize.clone()
-                    },
-                }
-            },
-            file_selection: FileSelectionConfig {
-                include_hidden: if self.file_selection.include_hidden
-                    || self.include_hidden.unwrap_or(false)
-                {
-                    true
-                } else {
-                    parent.file_selection.include_hidden
-                },
-                include_globs: if self.file_selection.include_globs.is_empty() {
-                    parent.file_selection.include_globs.clone()
-                } else {
-                    self.file_selection.include_globs.clone()
-                },
-                exclude_globs: if self.file_selection.exclude_globs.is_empty() {
-                    parent.file_selection.exclude_globs.clone()
-                } else {
-                    self.file_selection.exclude_globs.clone()
-                },
-                include_binary: self.file_selection.include_binary
-                    || parent.file_selection.include_binary,
-            },
-            limits: ScanLimits {
-                max_file_size_bytes: if self.limits.max_file_size_bytes == 0 {
-                    parent.limits.max_file_size_bytes
-                } else {
-                    self.limits.max_file_size_bytes
-                },
-                max_file_read_bytes: if self.limits.max_file_read_bytes == 0 {
-                    parent.limits.max_file_read_bytes
-                } else {
-                    self.limits.max_file_read_bytes
-                },
-                max_total_bytes: if self.limits.max_total_bytes == 0 {
-                    parent.limits.max_total_bytes
-                } else {
-                    self.limits.max_total_bytes
-                },
-                max_files: if self.limits.max_files == 0 {
-                    parent.limits.max_files
-                } else {
-                    self.limits.max_files
-                },
-            },
-            output: OutputConfig {
-                include_content_preview: if self.output.include_content_preview {
-                    true
-                } else {
-                    parent.output.include_content_preview
-                },
-                severity_threshold: if self.output.severity_threshold.is_empty() {
-                    parent.output.severity_threshold.clone()
-                } else {
-                    self.output.severity_threshold.clone()
-                },
-            },
-            inherits: None,
-        }
-    }
-
     fn to_effective(&self) -> EffectiveProfile {
         EffectiveProfile {
             name: self.name.clone(),
@@ -434,7 +335,6 @@ impl RuntimeProfile {
             exclude_globs: self.file_selection.exclude_globs.clone(),
             include_binary: self.file_selection.include_binary,
             limits: self.limits.clone(),
-            include_content_preview: self.output.include_content_preview,
             severity_threshold: self.output.severity_threshold.clone(),
         }
     }
@@ -481,138 +381,15 @@ fn is_ignored_by_rules(path: &Path, rules: &[String]) -> bool {
 }
 
 fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
-    let base = RuntimeProfile {
-        name: name.to_string(),
-        description: "Local-first profile".to_string(),
-        ..RuntimeProfile::default()
-    };
-
     match name {
-        "quick" => Some(RuntimeProfile {
-            name: name.to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 512 * 1024,
-                max_file_read_bytes: 8 * 1024,
-                max_total_bytes: 10 * 1024 * 1024,
-                max_files: 500,
-            },
-            ..base
-        }),
-        "security" => {
-            let mut profile = base;
-            profile.name = "security".to_string();
-            profile.description = "Security-sensitive review profile".to_string();
-            profile
-                .rules
-                .deterministic_rules
-                .push("possible-secret".to_string());
-            Some(profile)
-        }
-        "architecture" => Some(RuntimeProfile {
-            description: "Architecture review profile".to_string(),
-            rules: AnalyzerConfig {
-                deterministic_rules: vec![
-                    "todo-comment".to_string(),
-                    "large-file".to_string(),
-                    "hard-to-read-function".to_string(),
-                ],
-                prioritize: vec!["large-file".to_string(), "todo-comment".to_string()],
-            },
-            ..base
-        }),
-        "deep" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Deep local analysis profile".to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 2 * 1024 * 1024,
-                max_file_read_bytes: 64 * 1024,
-                max_total_bytes: 120 * 1024 * 1024,
-                max_files: 20000,
-            },
-            ..base
-        }),
-        "performance" => Some(RuntimeProfile {
-            description: "Performance-focused review profile".to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 2 * 1024 * 1024,
-                max_file_read_bytes: 32 * 1024,
-                max_total_bytes: 80 * 1024 * 1024,
-                max_files: 15_000,
-            },
-            ..base
-        }),
-        "maintainability" => Some(RuntimeProfile {
-            description: "Maintainability-focused review profile".to_string(),
-            rules: AnalyzerConfig {
-                deterministic_rules: vec![
-                    "todo-comment".to_string(),
-                    "possible-secret".to_string(),
-                    "hardcoded-value".to_string(),
-                ],
-                prioritize: vec!["todo-comment".to_string()],
-            },
-            ..base
-        }),
-        "legacy-modernization" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Legacy modernization profile".to_string(),
-            rules: AnalyzerConfig {
-                deterministic_rules: vec![
-                    "todo-comment".to_string(),
-                    "deprecated-api".to_string(),
-                    "possible-secret".to_string(),
-                ],
-                prioritize: vec!["deprecated-api".to_string(), "possible-secret".to_string()],
-            },
-            ..base
-        }),
-        "pre-merge" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Pre-merge quality gate profile".to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 512 * 1024,
-                max_file_read_bytes: 16 * 1024,
-                max_total_bytes: 40 * 1024 * 1024,
-                max_files: 5000,
-            },
-            output: OutputConfig {
-                include_content_preview: false,
-                severity_threshold: "medium".to_string(),
-            },
-            ..base
-        }),
+        "default" => Some(RuntimeProfile::default()),
         "strict" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Strict policy profile".to_string(),
+            name: "strict".to_string(),
+            description: "Include informational findings".to_string(),
             output: OutputConfig {
-                include_content_preview: true,
-                severity_threshold: "low".to_string(),
+                severity_threshold: "info".to_string(),
             },
-            ..base
-        }),
-        "educational" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Educational profile with guidance focus".to_string(),
-            ..base
-        }),
-        "production-readiness" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Production readiness checks".to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 2 * 1024 * 1024,
-                max_file_read_bytes: 16 * 1024,
-                max_total_bytes: 80 * 1024 * 1024,
-                max_files: 15000,
-            },
-            rules: AnalyzerConfig {
-                deterministic_rules: vec![
-                    "todo-comment".to_string(),
-                    "possible-secret".to_string(),
-                    "unsafe-usage".to_string(),
-                ],
-                prioritize: vec!["possible-secret".to_string()],
-            },
-            ..base
+            ..RuntimeProfile::default()
         }),
         _ => None,
     }
@@ -781,193 +558,102 @@ fn is_included(path: &Path, include: &GlobSet, exclude: &GlobSet) -> bool {
     include.is_match(rel.as_ref()) && !exclude.is_match(rel.as_ref())
 }
 
-fn profile_path_candidates(root: &Path, name: &str) -> Vec<PathBuf> {
-    [("toml"), ("yaml"), ("yml")]
-        .into_iter()
-        .map(|ext| root.join(format!("{name}.{ext}")))
-        .collect()
-}
-
 fn is_profile_name_safe(name: &str) -> bool {
-    if name.is_empty() {
-        return false;
-    }
-    let trimmed = name.trim();
-    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
-        return false;
-    }
-    if trimmed.contains("..") {
-        return false;
-    }
-    if trimmed.contains('/') || trimmed.contains('\\') {
-        return false;
-    }
-    true
+    !name.is_empty() && !name.contains("..") && !name.contains('/') && !name.contains('\\')
 }
 
-fn is_profile_path_safe(path: &Path) -> bool {
-    use std::path::Component;
-    !path.components().any(|c| matches!(c, Component::ParentDir))
-}
-
-fn load_profile_file(path: &Path) -> Result<RuntimeProfile> {
-    let raw = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    if path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext == "toml")
-    {
-        let profile = toml::from_str::<RuntimeProfile>(&raw)
-            .with_context(|| format!("parse toml profile {}", path.display()))?;
-        return Ok(profile);
+fn load_profile_file(path: &Path) -> Result<(RuntimeProfile, ProfileSource)> {
+    if path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
+        return Err(anyhow!("profile must be a TOML file: {}", path.display()));
     }
-
-    let profile = serde_yaml::from_str::<RuntimeProfile>(&raw)
-        .with_context(|| format!("parse yaml profile {}", path.display()))?;
-    Ok(profile)
-}
-
-const MAX_PROFILE_INHERITANCE_DEPTH: usize = 8;
-
-fn resolve_profile_from_file(
-    path: &Path,
-    root: &Path,
-    seen: &mut HashSet<PathBuf>,
-    seen_names: &mut HashSet<String>,
-    visited: usize,
-) -> Result<(RuntimeProfile, ProfileSource)> {
     let canonical = path
         .canonicalize()
         .with_context(|| format!("canonicalize profile {}", path.display()))?;
-    if seen.contains(&canonical) || seen_names.contains(&canonical.to_string_lossy().to_string()) {
-        return Err(anyhow!(
-            "circular profile inheritance involving '{}'",
-            path.display()
-        ));
-    }
-    if visited >= MAX_PROFILE_INHERITANCE_DEPTH {
-        return Err(anyhow!(
-            "profile inheritance depth exceeded (max {}): '{}'",
-            MAX_PROFILE_INHERITANCE_DEPTH,
-            path.display()
-        ));
-    }
-
-    let manifest = load_profile_file(&canonical)?;
-    let mut profile = manifest;
-
+    let raw =
+        fs::read_to_string(&canonical).with_context(|| format!("read {}", canonical.display()))?;
+    let profile: RuntimeProfile = toml::from_str(&raw)
+        .with_context(|| format!("parse toml profile {}", canonical.display()))?;
     if profile.name.trim().is_empty() {
+        return Err(anyhow!("profile {} has an empty name", canonical.display()));
+    }
+    let limits = &profile.limits;
+    if limits.max_file_size_bytes == 0
+        || limits.max_file_read_bytes == 0
+        || limits.max_total_bytes == 0
+        || limits.max_files == 0
+    {
+        return Err(anyhow!("profile limits must be greater than zero"));
+    }
+    if !matches!(
+        profile.output.severity_threshold.as_str(),
+        "info" | "low" | "medium" | "high" | "critical"
+    ) {
         return Err(anyhow!(
-            "profile {} is missing required 'name' field",
-            canonical.display()
+            "invalid profile severity threshold '{}'",
+            profile.output.severity_threshold
         ));
     }
-
-    seen.insert(canonical.clone());
-    seen_names.insert(profile.name.clone());
-
-    if let Some(ref inherits) = profile.inherits {
-        if !is_profile_name_safe(inherits) {
-            return Err(anyhow!(
-                "profile inheritance '{}' contains unsafe path characters",
-                inherits
-            ));
+    for rule in profile
+        .rules
+        .deterministic_rules
+        .iter()
+        .chain(&profile.rules.prioritize)
+    {
+        if !rules::rule_specs().iter().any(|spec| spec.name == rule) {
+            return Err(anyhow!("unknown profile rule '{}'", rule));
         }
-    }
-
-    if let Some(inherits) = profile.inherits.clone() {
-        let base_profile = if let Some(base_path) =
-            profile_path_candidates(&root.join(".dn/profiles"), &inherits)
-                .into_iter()
-                .find(|candidate| candidate.exists())
-        {
-            let (base, _) =
-                resolve_profile_from_file(&base_path, root, seen, seen_names, visited + 1)?;
-            base
-        } else if let Some(profile) = builtin_profile(&inherits) {
-            profile
-        } else {
-            return Err(anyhow!("unknown inherited profile '{inherits}'"));
-        };
-
-        profile = profile.merge(&base_profile);
     }
     Ok((profile, ProfileSource::Loaded(canonical)))
 }
 
 pub fn available_profiles(root: &Path) -> Vec<String> {
-    let mut names = vec![
-        "quick",
-        "security",
-        "architecture",
-        "deep",
-        "performance",
-        "maintainability",
-        "legacy-modernization",
-        "pre-merge",
-        "strict",
-        "educational",
-        "production-readiness",
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect::<Vec<_>>();
-
-    let profile_dir = root.join(".dn/profiles");
-    if let Ok(entries) = fs::read_dir(profile_dir) {
+    let mut names = vec!["default".to_string(), "strict".to_string()];
+    let profile_root = if root.is_file() {
+        root.parent().unwrap_or(root)
+    } else {
+        root
+    };
+    if let Ok(entries) = fs::read_dir(profile_root.join(".dn/profiles")) {
         for entry in entries.flatten() {
             let path = entry.path();
-            let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-            if ext == "toml" || ext == "yml" || ext == "yaml" {
+            if path.extension().and_then(|ext| ext.to_str()) == Some("toml") {
                 if let Some(name) = path.file_stem().and_then(|name| name.to_str()) {
                     names.push(name.to_string());
                 }
             }
         }
     }
-
     names.sort_unstable();
     names.dedup();
     names
 }
 
 pub fn load_profile(name_or_path: &str, root: &Path) -> Result<(RuntimeProfile, ProfileSource)> {
-    // Validate path safety first to avoid leaking existence information
-    if Path::new(name_or_path).exists() {
-        let path = Path::new(name_or_path);
-        if !is_profile_path_safe(path) {
-            return Err(anyhow!(
-                "profile path '{}' is not allowed; use a plain profile name or a file under the scan root",
-                name_or_path
-            ));
-        }
-        let mut seen = HashSet::new();
-        let mut seen_names = HashSet::new();
-        return resolve_profile_from_file(path, root, &mut seen, &mut seen_names, 0);
+    let path = Path::new(name_or_path);
+    let extension = path.extension().and_then(|ext| ext.to_str());
+    let explicit_path = path.exists()
+        || path.is_absolute()
+        || name_or_path.contains('/')
+        || name_or_path.contains('\\')
+        || matches!(extension, Some("toml" | "yaml" | "yml"));
+    if explicit_path {
+        return load_profile_file(path);
     }
-
     if !is_profile_name_safe(name_or_path) {
         return Err(anyhow!(
             "profile name '{}' contains unsafe path characters",
             name_or_path
         ));
     }
-
-    let profile_dir = root.join(".dn/profiles");
-    if let Some(file) = profile_path_candidates(&profile_dir, name_or_path)
-        .into_iter()
-        .find(|file| file.exists())
-    {
-        let mut seen = HashSet::new();
-        let mut seen_names = HashSet::new();
-        return resolve_profile_from_file(&file, root, &mut seen, &mut seen_names, 0);
+    let local = root
+        .join(".dn/profiles")
+        .join(format!("{name_or_path}.toml"));
+    if local.exists() {
+        return load_profile_file(&local);
     }
-
-    if let Some(profile) = builtin_profile(name_or_path) {
-        return Ok((profile, ProfileSource::Builtin));
-    }
-
-    Err(anyhow!("unknown profile '{}'", name_or_path))
+    builtin_profile(name_or_path)
+        .map(|profile| (profile, ProfileSource::Builtin))
+        .ok_or_else(|| anyhow!("unknown profile '{}'", name_or_path))
 }
 
 pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<ScanReport> {
@@ -977,8 +663,13 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         .canonicalize()
         .with_context(|| format!("canonicalize {}", root.display()))?;
 
+    let profile_root = if root_path.is_file() {
+        root_path.parent().unwrap_or(&root_path)
+    } else {
+        &root_path
+    };
     let (base_profile, source) =
-        load_profile(&options.profile_name, root).context("load profile")?;
+        load_profile(&options.profile_name, profile_root).context("load profile")?;
     let mut profile = base_profile.to_effective();
     if options.include_hidden {
         profile.include_hidden = true;
@@ -1104,8 +795,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                         || severity_threshold_met(finding, &profile.severity_threshold)
                 });
 
-                let content_preview = if options.include_content || profile.include_content_preview
-                {
+                let content_preview = if options.include_content {
                     Some(content.chars().take(1024).collect())
                 } else {
                     None
@@ -1251,8 +941,8 @@ mod tests {
 
     #[test]
     fn builtin_profile_exists() {
-        let (profile, _) = load_profile("quick", Path::new(".")).unwrap();
-        assert_eq!(profile.name, "quick");
+        let (profile, _) = load_profile("default", Path::new(".")).unwrap();
+        assert_eq!(profile.name, "default");
         assert!(profile.limits.max_files > 0);
     }
 
@@ -1261,7 +951,6 @@ mod tests {
         let repo = make_tmp_root("local");
         let content = r#"
 name = "custom"
-inherits = "security"
 include_hidden = true
 "#;
         fs::write(repo.join(".dn/profiles/custom.toml"), content).unwrap();
@@ -1277,44 +966,41 @@ include_hidden = true
     }
 
     #[test]
-    fn invalid_inherited_profile_reports_error() {
-        let repo = make_tmp_root("bad-parent");
-        fs::write(
-            repo.join(".dn/profiles/child.toml"),
-            r#"
-name = "child"
-inherits = "missing_parent"
-"#,
-        )
-        .unwrap();
-
-        let err = load_profile("child", &repo).unwrap_err();
-        assert!(err.to_string().contains("unknown inherited profile"));
+    fn rejects_inheritance_yaml_and_invalid_limits() {
+        let repo = make_tmp_root("invalid-profile-options");
+        for (name, content) in [
+            ("inherit.toml", "name = 'child'\ninherits = 'default'\n"),
+            ("zero.toml", "name = 'zero'\n[limits]\nmax_files = 0\n"),
+            (
+                "unknown-rule.toml",
+                "name = 'unknown'\n[rules]\ndeterministic_rules = ['not-a-rule']\n",
+            ),
+        ] {
+            fs::write(repo.join(".dn/profiles").join(name), content).unwrap();
+            assert!(
+                load_profile(name.trim_end_matches(".toml"), &repo).is_err(),
+                "{name}"
+            );
+        }
+        let yaml = repo.join("legacy.yaml");
+        fs::write(&yaml, "name: legacy\n").unwrap();
+        assert!(load_profile(yaml.to_str().unwrap(), &repo).is_err());
         let _ = fs::remove_dir_all(repo);
     }
 
     #[test]
-    fn detects_circular_profile_inheritance() {
-        let repo = make_tmp_root("circular");
+    fn local_profile_overrides_builtins() {
+        let repo = make_tmp_root("local-precedence");
         fs::write(
-            repo.join(".dn/profiles/alpha.toml"),
-            r#"
-name = "alpha"
-inherits = "beta"
-"#,
+            repo.join(".dn/profiles/default.toml"),
+            "name = 'local-default'\n",
         )
         .unwrap();
-        fs::write(
-            repo.join(".dn/profiles/beta.toml"),
-            r#"
-name = "beta"
-inherits = "alpha"
-"#,
-        )
-        .unwrap();
-
-        let err = load_profile("alpha", &repo).unwrap_err();
-        assert!(err.to_string().contains("circular profile inheritance"));
+        let (profile, source) = load_profile("default", &repo).unwrap();
+        assert_eq!(profile.name, "local-default");
+        assert!(matches!(source, ProfileSource::Loaded(_)));
+        let (strict, _) = load_profile("strict", &repo).unwrap();
+        assert_eq!(strict.output.severity_threshold, "info");
         let _ = fs::remove_dir_all(repo);
     }
 
@@ -1364,7 +1050,7 @@ unknown_top_level_field = true
         let default = scan_repository(
             &repo,
             &ScanOptions {
-                profile_name: "quick".into(),
+                profile_name: "default".into(),
                 ..ScanOptions::default()
             },
         )
@@ -1378,7 +1064,7 @@ unknown_top_level_field = true
         let hidden = scan_repository(
             &repo,
             &ScanOptions {
-                profile_name: "quick".into(),
+                profile_name: "default".into(),
                 include_hidden: true,
                 ..ScanOptions::default()
             },
@@ -1402,7 +1088,6 @@ unknown_top_level_field = true
             repo.join(".dn/profiles/counts.toml"),
             r#"
 name = "counts"
-inherits = "quick"
 [limits]
 max_file_size_bytes = 1024
 "#,
@@ -1430,12 +1115,12 @@ max_file_size_bytes = 1024
         let root = make_tmp_root("scan");
         write_file(&root, "a.py", "print('hello')\\n");
         let options = ScanOptions {
-            profile_name: "quick".to_string(),
+            profile_name: "default".to_string(),
             include_content: true,
             ..ScanOptions::default()
         };
         let report = scan_repository(&root, &options).unwrap();
-        assert_eq!(report.profile, "quick");
+        assert_eq!(report.profile, "default");
         let _ = fs::remove_dir_all(root);
     }
 }

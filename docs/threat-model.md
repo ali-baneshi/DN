@@ -16,7 +16,6 @@ Trusted inputs:
 
 - scan traversal does not follow symlinks
 - profile name/path validation rejects traversal patterns
-- inheritance depth is bounded
 - `--content` is opt-in because it can leak sensitive material into reports
 
 ## Risk areas

@@ -21,14 +21,13 @@ Use trusted local fixtures when testing profile behavior; avoid loading unknown 
 - Test: `cargo test --workspace`
 - Build: `cargo build --workspace`
 - Install smoke: `sh scripts/install-smoke.sh`
-- CLI quick smoke checks:
-  - `cargo run -p dn-cli -- scan . --profile quick`
-  - `cargo run -p dn-cli -- scan . --profile security --json`
-- `cargo run -p dn-cli -- scan . --profile architecture --markdown`
-- `cargo run -p dn-cli -- scan . --profile security --json --content`
-- `cargo run -p dn-cli -- scan . --profile my-security --hidden`
+- CLI smoke checks:
+  - `cargo run -p dn-cli -- scan . --profile default`
+  - `cargo run -p dn-cli -- scan . --profile strict --json`
+- `cargo run -p dn-cli -- scan . --profile strict --markdown`
+- `cargo run -p dn-cli -- scan . --profile strict --json --content`
 - `docker build -t dn-kernel -f docker/Dockerfile .`
-- `docker run --rm -v "$PWD":/workspace -w /workspace dn-kernel scan /workspace --profile quick --json`
+- `docker run --rm -v "$PWD":/workspace -w /workspace dn-kernel scan /workspace --profile default --json`
 
 If Docker commands fail here due external registry TLS/network timeouts, record it as an environment issue and proceed with
 CLI/runtime validation from source first; this is an infrastructural limitation, not a confirmed regression.
@@ -42,9 +41,8 @@ CLI/runtime validation from source first; this is an infrastructural limitation,
 - `cargo fmt --all`
 - `cargo check --workspace`
 - `cargo test --workspace`
-- `cargo run -p dn-cli -- scan . --profile quick --json`
-- `cargo run -p dn-cli -- scan . --profile security --markdown`
-- `cargo run -p dn-cli -- scan . --profile architecture --json`
+- `cargo run -p dn-cli -- scan . --profile default --json`
+- `cargo run -p dn-cli -- scan . --profile strict --markdown`
 - `rg -n "unknown profile|Docker readiness|TLS" README.md docs/*.md` (quick docs-path consistency check).
 - `CHANGELOG.md` updated for user-visible changes
 - docs and command examples reviewed for behavior alignment
