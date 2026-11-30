@@ -50,7 +50,7 @@ Contains two objects:
 - `worker`
 - `provider`
 
-Each reports enablement, mode, strictness, and usage. The provider object is retained for schema v2 compatibility and is always disabled.
+Each reports enablement, mode, strictness, and usage. Both objects are retained for schema v2 compatibility and are always disabled.
 
 ### `diagnostics`
 

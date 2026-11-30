@@ -4,9 +4,4 @@ include_hidden = true
 
 [rules]
 deterministic_rules = ["todo-comment", "possible-secret", "hardcoded-value", "unsafe-usage"]
-suspicious_patterns = ["password", "token", "secret", "unsafe", "eval("]
 prioritize = ["possible-secret", "hardcoded-value", "unsafe-usage"]
-min_severity = "info"
-
-[worker]
-enabled = true

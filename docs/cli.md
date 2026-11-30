@@ -26,7 +26,7 @@ Validate and resolve a profile file without scanning repository content.
 
 ### `doctor <root>`
 
-Run lightweight environment checks for local profile presence, worker scripts, runtimes, and example profile availability.
+Run lightweight checks for local profile and example profile availability.
 
 ### `fix <path>`
 
@@ -43,7 +43,6 @@ List the built-in deterministic rule registry and whether each rule supports `--
 - `--markdown`: emit markdown report
 - `--content`: include bounded `content_preview`
 - `--hidden`: include hidden files and directories
-- `--python-worker`: enable Python worker in addition to profile settings
 - `--fail-on <none|info|low|medium|high|critical>`: return exit code `2` when threshold is reached
 - `--summary-only`: keep summary/stats/diagnostics but emit an empty `files` array in JSON
 - `--strict-integrations`: accepted but has no effect

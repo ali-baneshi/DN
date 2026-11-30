@@ -205,19 +205,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dn-ipc"
-version = "1.0.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "dn-runtime"
 version = "1.0.0"
 dependencies = [
  "anyhow",
- "dn-ipc",
  "globset",
  "ignore",
  "serde",
@@ -226,14 +217,6 @@ dependencies = [
  "sha2",
  "thiserror",
  "toml",
-]
-
-[[package]]
-name = "dn-workers"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "which",
 ]
 
 [[package]]
@@ -721,15 +704,6 @@ checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
 dependencies = [
  "same-file",
  "winapi-util",
-]
-
-[[package]]
-name = "which"
-version = "8.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81995fafaaaf6ae47a7d0cc83c67caf92aeb7e5331650ae6ff856f7c0c60c459"
-dependencies = [
- "libc",
 ]
 
 [[package]]

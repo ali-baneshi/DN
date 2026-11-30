@@ -16,21 +16,13 @@ If you are building a new custom profile, start from `examples/profiles/` and va
 dn-cli validate-profile examples/profiles/ci-fast.toml .
 ```
 
-## Worker appears unused
-
-Worker analysis only runs for suspicious files and supported languages. Current practical language coverage includes Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash across the core detector and workers where applicable.
-Use `--json` and inspect `integrations.worker` and `diagnostics`.
-
 ## Too many false positives
 
-- reduce `rules.suspicious_patterns` in your profile if worker analysis is triggering too broadly
 - prefer `pre-merge` or a trimmed custom profile in CI rather than the broadest local profile
 - review placeholder and prose matches; the current rules do not suppress them
 
 ## Missed suspicious files
 
-- add repository-specific terms to `rules.suspicious_patterns`
-- use a profile that enables the worker path
 - increase `limits.max_file_read_bytes` if important indicators are located after the initial preview window
 
 ## `--hidden` appears ineffective
@@ -47,8 +39,7 @@ Use `--json` and inspect `integrations.worker` and `diagnostics`.
 
 ## `doctor` reports warnings
 
-- `doctor` is intentionally advisory for missing local profiles, missing example profiles, or missing Python runtimes
-- use it to understand environment readiness before enabling worker-backed profiles in CI or local review
+- `doctor` is intentionally advisory for missing local or example profiles
 
 ## `--fail-on` behavior surprises me
 
@@ -61,10 +52,3 @@ Use `--json` and inspect `integrations.worker` and `diagnostics`.
 - avoid sharing reports generated with `--content`
 - prefer `--summary-only --json` in CI when public artifacts are involved
 - rotate secrets if sensitive material was exposed in logs
-
-
-## Java/TypeScript worker findings are missing
-
-- confirm the file extension maps to a supported language such as `.java`, `.ts`, or `.js`
-- ensure the active profile enables workers and includes suspicious patterns that match the file content
-- inspect `integrations.worker.mode` and `diagnostics` in JSON output to confirm the worker actually ran

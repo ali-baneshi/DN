@@ -1,7 +1,7 @@
 # Profiles
 
 `dn-kernel` uses profile-driven policy to keep scans predictable and team-friendly.
-A profile controls what is scanned, how deep the analysis goes, and whether workers are enabled.
+A profile controls what is scanned and which rules run.
 
 ## Profile sources and discovery
 
@@ -34,9 +34,9 @@ If you want a profile that people can adopt quickly in an open-source project, s
 
 - `quick`: fast local sanity check while iterating
 - `pre-merge`: CI-friendly gate with bounded limits
-- `security`: suspicious-pattern review with worker hooks enabled
+- `security`: secret and safety review
 - `production-readiness`: stronger maintainability and safety bias for release prep
-- `kernel-c`: Linux-kernel-oriented C scanning with the C worker enabled
+- `kernel-c`: legacy file selection; kernel worker findings are no longer available
 
 Tracked examples under `examples/profiles/` are meant to be copied and edited:
 
@@ -54,7 +54,6 @@ Profiles are TOML or YAML files with these sections:
 - `[rules]`
 - `[file_selection]`
 - `[limits]`
-- `[worker]`
 - `[output]`
 
 ```toml
@@ -64,9 +63,7 @@ include_hidden = true
 
 [rules]
 deterministic_rules = ["todo-comment", "possible-secret", "unsafe-usage"]
-suspicious_patterns = ["password", "api_key", "token"]
 prioritize = ["possible-secret", "unsafe-usage"]
-min_severity = "info"
 
 [file_selection]
 include_binary = false
@@ -78,9 +75,6 @@ max_file_size_bytes = 2_097_152
 max_file_read_bytes = 16_384
 max_total_bytes = 50_000_000
 max_files = 10_000
-
-[worker]
-enabled = true
 
 ```
 
@@ -97,12 +91,10 @@ Fastest path for a team-specific profile:
 2. place it at `<scan-root>/.dn/profiles/<name>.toml`
 3. run `dn-cli validate-profile <path> <root>`
 4. run `dn-cli profiles show <name> <root> --json`
-5. tune `suspicious_patterns`, limits, and integration settings based on the repository
+5. tune rules and limits based on the repository
 
 In practice:
 
-- add more `suspicious_patterns` when you want worker analysis to trigger more often
-- reduce `suspicious_patterns` when integrations are firing on too much irrelevant content
 - keep `deterministic_rules` small and explicit for stable CI behavior
 - prefer profile inheritance over duplicating large blocks
 
@@ -118,7 +110,6 @@ A profile is rejected when:
 
 A profile may still be valid but emit diagnostics when:
 
-- worker analysis is enabled without suspicious patterns
 - non-standard severity strings are normalized
 
 ## Inheritance and merge behavior
@@ -147,10 +138,6 @@ inherits = "production-readiness"
 include_hidden = true
 
 [rules]
-suspicious_patterns = ["password", "token", "secret", "unsafe", "eval("]
 prioritize = ["possible-secret", "hardcoded-value", "unsafe-usage"]
-
-[worker]
-enabled = true
 
 ```

@@ -2,9 +2,7 @@
 resolver = "2"
 members = [
     "apps/dn-cli",
-    "crates/dn-ipc",
     "crates/dn-runtime",
-    "crates/dn-workers",
 ]
 
 [workspace.package]

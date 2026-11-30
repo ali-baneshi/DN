@@ -4,9 +4,7 @@ include_hidden = true
 
 [rules]
 deterministic_rules = ["todo-comment", "possible-secret", "unsafe-usage"]
-suspicious_patterns = ["password", "api_key", "token"]
 prioritize = ["possible-secret", "unsafe-usage"]
-min_severity = "info"
 
 [file_selection]
 include_binary = false
@@ -18,6 +16,3 @@ max_file_size_bytes = 2_097_152
 max_file_read_bytes = 16_384
 max_total_bytes = 50_000_000
 max_files = 10_000
-
-[worker]
-enabled = true

@@ -4,7 +4,6 @@ inherits = "pre-merge"
 [rules]
 deterministic_rules = ["todo-comment", "possible-secret", "hardcoded-value"]
 prioritize = ["possible-secret", "hardcoded-value"]
-min_severity = "medium"
 
 [limits]
 max_files = 2500

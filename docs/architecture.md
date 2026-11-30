@@ -12,16 +12,7 @@
   - resolves and validates profiles
   - walks files with ignore-aware traversal
   - runs registry-backed deterministic rules
-  - orchestrates optional worker passes
   - emits schema v2 reports and structured diagnostics
-- `crates/dn-ipc`
-  - shared request/response protocol for workers
-- `workers/python`
-  - external Python worker implementation
-- `workers/java`
-  - Java-focused worker for higher-risk runtime/security patterns
-- `workers/typescript`
-  - JavaScript/TypeScript worker for web and service sink analysis
 
 ## Data flow
 
@@ -34,7 +25,6 @@
    - filtered by text/binary policy
    - skipped when limits are exceeded
    - analyzed by deterministic rules
-   - optionally sent to worker integrations when suspicious patterns match
 6. Findings, counters, diagnostics, and integration usage are assembled into schema v2 output.
 
 ## Public contracts
@@ -51,5 +41,4 @@ See `docs/compatibility.md` and `docs/output.md` for the formal compatibility su
 ## Extensibility points
 
 - deterministic rules: `crates/dn-runtime/src/rules.rs`
-- workers: `WorkerRegistry` and `WorkerSession`
-- docs updates: `docs/protocol.md`, `docs/output.md`
+- report contract: `docs/output.md`

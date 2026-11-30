@@ -8,6 +8,7 @@
 - Track the Cargo lockfile and stop tracking generated C build outputs and scan caches.
 - Route deterministic scans through the rule registry, add line numbers to existing text matches, and invalidate old scan cache entries.
 - Remove mock and Ollama provider review, AI profile settings, and the HTTP client; schema v2 provider status is always disabled.
+- Remove all external workers, worker profiles and protocol crates, and `--python-worker`; schema v2 worker status is always disabled. Worker-specific kernel, Java, TypeScript, and Python findings are no longer available.
 
 ### Tests
 

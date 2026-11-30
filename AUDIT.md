@@ -127,13 +127,31 @@ green. No clean-checkout post-change check is claimed yet.
   diff --stat 7adb555`). The schema-v2 provider object stays present with
   `enabled`, `used`, and `strict` false and `mode` set to `disabled`
   (`crates/dn-runtime/src/lib.rs:1651`, `apps/dn-cli/tests/cli.rs:91`).
-- Cache version 4 rejects prior cached provider findings; the regression test
-  constructs a version 3 provider entry (`crates/dn-runtime/src/lib.rs:1729`).
+- Cache version 4 rejected prior cached provider findings; the regression test
+  constructs a version 3 provider entry (`crates/dn-runtime/src/lib.rs:1473`,
+  `git show 3fd0904:crates/dn-runtime/src/lib.rs | rg SCAN_CACHE_VERSION`).
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D
   warnings`: exit 0. `cargo test --workspace`: 8 characterization, 21 CLI,
   and 16 runtime tests passed. `sh scripts/install-smoke.sh`: exit 0.
 - Source Rust LOC is 4,519, down 394; `rg -c '^name = ' Cargo.lock` reports
   86 packages, down 120 after removal of the HTTP dependency graph.
+
+### Slice 3: worker removal
+
+- The workspace now contains only `apps/dn-cli` and `crates/dn-runtime`
+  (`Cargo.toml:3`). Worker code, IPC crates, protocol schemas, C fixtures,
+  and worker documentation were removed (`git diff --stat 3fd0904`).
+- Worker and provider schema-v2 objects are disabled, preserving their field
+  names and types (`crates/dn-runtime/src/lib.rs:1389`,
+  `apps/dn-cli/tests/cli.rs:91`). `--python-worker` is rejected
+  (`apps/dn-cli/tests/cli.rs:123`); worker-specific findings are lost.
+  Version 5 invalidates cached worker findings (`crates/dn-runtime/src/lib.rs:108`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
+  --workspace` passes 8 characterization, 18 CLI, and 15 runtime tests.
+- Source Rust LOC is 3,478, down 1,041; `rg -c '^name = ' Cargo.lock` is 83,
+  down 3. The pre-existing user cache hashes are unchanged (`sha256sum
+  .dn-cache tests/c/.dn-cache`).
 
 ### Actual scans
 

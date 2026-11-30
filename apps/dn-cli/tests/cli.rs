@@ -112,6 +112,22 @@ fn cli_fail_on_returns_exit_code_2() {
     assert_eq!(report["integrations"]["provider"]["used"], false);
     assert_eq!(report["integrations"]["provider"]["mode"], "disabled");
     assert_eq!(report["integrations"]["provider"]["strict"], false);
+    assert_eq!(report["worker"], "disabled");
+    assert_eq!(report["integrations"]["worker"]["enabled"], false);
+    assert_eq!(report["integrations"]["worker"]["used"], false);
+    assert_eq!(report["integrations"]["worker"]["mode"], "disabled");
+    assert_eq!(report["integrations"]["worker"]["strict"], false);
+}
+
+#[test]
+fn cli_rejects_removed_worker_flag() {
+    let dir = temp_dir("removed-worker");
+    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+        .args(["scan", dir.to_str().unwrap(), "--python-worker"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--python-worker"));
 }
 
 #[test]
@@ -196,66 +212,6 @@ fn cli_validate_profile_and_doctor_work() {
     assert!(doctor.status.success());
     let doctor_value: serde_json::Value = serde_json::from_slice(&doctor.stdout).unwrap();
     assert!(doctor_value["diagnostics"].is_array());
-}
-
-#[test]
-fn cli_python_worker_flag_is_reported() {
-    let dir = temp_dir("python-worker");
-    let profiles = dir.join(".dn/profiles");
-    fs::create_dir_all(&profiles).unwrap();
-
-    let profile = r#"
-name = "pytest"
-[worker]
-enabled = true
-[rules]
-deterministic_rules = []
-suspicious_patterns = ["eval("]
-[file_selection]
-include_binary = true
-[limits]
-max_file_size_bytes = 4096
-max_file_read_bytes = 4096
-max_total_bytes = 4096
-max_files = 20
-"#;
-    fs::write(profiles.join("pytest.toml"), profile).unwrap();
-
-    write(&dir, "snippet.py", "eval(1 + 1)\n");
-
-    let with_worker = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "scan",
-            dir.to_str().unwrap(),
-            "--profile",
-            "pytest",
-            "--python-worker",
-            "--json",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(with_worker.status.success());
-    let value: serde_json::Value = serde_json::from_slice(&with_worker.stdout).unwrap();
-    assert_eq!(value["integrations"]["worker"]["enabled"], true);
-}
-
-#[test]
-fn c_worker_golden_tests_pass() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..");
-    let output = Command::new("sh")
-        .arg("tests/c/run.sh")
-        .current_dir(&root)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "stdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 #[test]
@@ -452,97 +408,6 @@ fn cli_fix_dry_run_reports_fixable_files() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("main.py"));
     assert!(text.contains("dry_run"));
-}
-
-#[test]
-fn cli_typescript_worker_reports_deeper_findings() {
-    let dir = temp_dir("ts-worker-deep");
-    let profiles = dir.join(".dn/profiles");
-    fs::create_dir_all(&profiles).unwrap();
-
-    let profile = r#"
-name = "ts-worker"
-[worker]
-enabled = true
-[rules]
-deterministic_rules = []
-suspicious_patterns = ["eval(", "innerHTML", "fetch(", "exec("]
-[file_selection]
-include_binary = true
-[limits]
-max_file_size_bytes = 8192
-max_file_read_bytes = 8192
-max_total_bytes = 8192
-max_files = 20
-"#;
-    fs::write(profiles.join("ts-worker.toml"), profile).unwrap();
-
-    write(&dir, "app.ts", "const userInput = req.params.file;\nconst html = el.innerHTML = userInput;\nexec(`cat ${userInput}`);\nfetch(url);\neval(userInput);\n");
-
-    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "scan",
-            dir.to_str().unwrap(),
-            "--profile",
-            "ts-worker",
-            "--json",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(output.status.success());
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("ts-dom-xss"));
-    assert!(text.contains("ts-command-injection"));
-    assert!(text.contains("ts-network-no-timeout"));
-}
-
-#[test]
-fn cli_java_worker_reports_deeper_findings() {
-    let dir = temp_dir("java-worker-deep");
-    let profiles = dir.join(".dn/profiles");
-    fs::create_dir_all(&profiles).unwrap();
-
-    let profile = r#"
-name = "java-worker"
-[worker]
-enabled = true
-[rules]
-deterministic_rules = []
-suspicious_patterns = ["Runtime.getRuntime().exec", "ObjectInputStream", "Path.of("]
-[file_selection]
-include_binary = true
-[limits]
-max_file_size_bytes = 8192
-max_file_read_bytes = 8192
-max_total_bytes = 8192
-max_files = 20
-"#;
-    fs::write(profiles.join("java-worker.toml"), profile).unwrap();
-
-    write(
-        &dir,
-        "Main.java",
-        r#"class Main { void load(String filename) throws Exception { String user = request.getParameter("name"); try { go(); } catch (Exception ex) {} Runtime.getRuntime().exec("sh -c " + user); ObjectInputStream in = null; Path p = Path.of(baseDir, filename); } }
-"#,
-    );
-
-    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
-        .args([
-            "scan",
-            dir.to_str().unwrap(),
-            "--profile",
-            "java-worker",
-            "--json",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(output.status.success());
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("java-command-exec"));
-    assert!(text.contains("java-dangerous-deserialization"));
-    assert!(text.contains("java-path-traversal"));
 }
 
 #[test]

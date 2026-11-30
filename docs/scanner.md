@@ -5,7 +5,6 @@
 - include/exclude selection
 - file and byte limits
 - deterministic local rules
-- optional worker analysis
 
 ## File discovery
 
@@ -42,7 +41,6 @@ Profiles and CLI overrides can define:
 ## Deterministic vs suspicious analysis
 
 - deterministic rules always run on scanned text content
-- worker integration only runs when suspicious patterns match
 
 The active profile selects registry rules. The current secret and unsafe rules
 also match prose and placeholders, so their findings require review. Findings

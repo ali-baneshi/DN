@@ -1,8 +1,6 @@
 dn-kernel
 
 [![Rust](https://img.shields.io/badge/Rust-CLI%20%26%20runtime-000000?logo=rust)](https://www.rust-lang.org/)
-[![C](https://img.shields.io/badge/C-worker%20for%20kernel%20scans-00599C?logo=c&logoColor=white)](workers/c)
-[![Python](https://img.shields.io/badge/Python-worker-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![TOML](https://img.shields.io/badge/TOML-profiles-9C4121)](https://toml.io/)
 [![YAML](https://img.shields.io/badge/YAML-profiles-CB171E?logo=yaml&logoColor=white)](https://yaml.org/)
 [![JSON](https://img.shields.io/badge/JSON-schemas%20%26%20protocol-5E5C5C?logo=json&logoColor=white)](https://www.json.org/json-en.html)
@@ -11,16 +9,13 @@ dn-kernel
 
 `dn-kernel` is a local-first repository review CLI for scanning source trees and producing structured, repeatable findings for maintainers, reviewers, and CI pipelines.
 
-It now includes a kernel-ready C worker for Linux kernel style and safety review.
-
 It sits between ad-hoc grep scripts and heavyweight security/review platforms: fast enough to run locally, explicit enough to trust in automation, and small enough to extend without losing control of the trust boundary.
 
 ## Technology stack
 
 `dn-kernel` is built with and around these technologies:
 
-- `Rust`: core CLI, runtime, scanner, diagnostics, report model, worker orchestration
-- `Python`: optional language-aware worker execution path
+- `Rust`: core CLI, runtime, scanner, diagnostics, and report model
 - `TOML` and `YAML`: local and inherited profile definitions
 - `JSON`: machine-readable output, protocol payloads, automation contract
 - `Markdown`: human-readable review reporting and handbook-style docs
@@ -28,12 +23,9 @@ It sits between ad-hoc grep scripts and heavyweight security/review platforms: f
 
 ## What this tool is
 
-`dn-kernel` is a deterministic repository inspection tool with optional integration layers.
+`dn-kernel` is a deterministic repository inspection tool.
 
-Its core model has two analysis planes:
-
-- deterministic local rules that always run on scanned text files
-- worker-based analysis for suspicious files in supported languages
+Its core model runs deterministic local rules on scanned text files.
 
 The output is designed to be:
 
@@ -61,7 +53,6 @@ If you need deep semantic analysis, taint tracking, or enterprise policy enforce
 
 - local-first review should still be valuable without a remote dependency
 - deterministic rules should remain available even when integrations are disabled
-- worker analysis should be additive, not mandatory
 - failures should surface as diagnostics instead of disappearing into best-effort behavior
 - automation should rely on a versioned output contract rather than scraping logs
 
@@ -104,25 +95,19 @@ It is not a replacement for dedicated security tooling, but it is useful as a fa
 
 Markdown output is meant to be pasted into issues, PRs, or internal engineering discussions without post-processing.
 
-### 6. Extensible experimentation
-
-Worker-driven language analysis is optional.
-
 ## Feature overview
 
 `dn-kernel` focuses on a few things deliberately:
 
 - deterministic repository scanning
-- `--fast` mode with worker bypass and cache reuse
+- `--fast` mode with reduced rule coverage and cache reuse
 - content-hashed `.dn-cache` entries
 - `.dn/ignore` glob support
-- kernel-focused C worker with batched parallel scanning
 - profile-driven behavior
 - bounded analysis with explicit file and byte limits
 - structured diagnostics instead of silent failure
 - stable JSON contract for automation
 - readable Markdown for human review
-- opt-in integrations instead of hidden side effects
 
 ## Analysis model at a glance
 
@@ -137,27 +122,9 @@ The active profile selects which of the 19 registered rules run on scanned text 
 
 The rules use simple text patterns and can report prose or placeholders as findings. Findings include a line number when a rule identifies a specific line; the large-file rule is file-level.
 
-### Worker analysis
-
-Worker analysis is optional and only runs when:
-
-- the active profile enables workers
-- the file content matches suspicious patterns
-- the language is supported by the worker registry
-- the worker executable/script is actually available
-
-This keeps workers useful without making them a hidden dependency of every scan.
-
-Current worker coverage now includes:
-
-- Python worker path for Python-specific suspicious cases
-- TypeScript/JavaScript worker findings for `eval`, dynamic code, DOM XSS, command injection, tainted-flow-to-sink patterns, JWT misconfiguration, and missing timeout handling
-- Java worker findings for command execution, dangerous deserialization, weak hashing, SQL concatenation, empty catch blocks, missing timeouts, tainted flows, and path traversal patterns
-- Go, PHP, Ruby, and Shell/Bash coverage in the deterministic core for common security and reliability smells
-
 ## Rule registry core
 
-The Rust runtime now includes a built-in multi-language rule registry for Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash. This gives the core scanner broader coverage without requiring a worker for every language.
+The Rust runtime includes a built-in multi-language rule registry for Rust, Python, JavaScript, TypeScript, Java, Go, PHP, Ruby, and Shell/Bash.
 
 The current registry now includes 19 built-in deterministic rules spanning maintainability, modernization, reliability, and security use cases, with safe autofix support reserved for the narrowest low-risk cases.
 
@@ -170,7 +137,7 @@ Current guarantees:
 - the Rust workspace builds and key runtime/CLI tests pass before release tagging
 - CLI behavior is covered by unit/integration tests
 - schema version `2` is the active JSON compatibility surface
-- worker integration is opt-in and explicitly reported; provider status is disabled
+- worker and provider status are always disabled
 - The CI workflow checks formatting, clippy, tests, and installation
 
 ## Quick start
@@ -179,7 +146,6 @@ Current guarantees:
 
 ```bash
 cargo build --workspace
-make -C workers/c
 cargo run -p dn-cli -- scan . --profile quick
 ```
 
@@ -192,14 +158,7 @@ dn-cli scan . --profile quick
 
 ## Kernel scanning
 
-Use the built-in `kernel-c` profile to scan Linux kernel subtrees locally:
-
-```bash
-dn-cli scan ~/src/linux --profile kernel-c --json
-dn-cli scan ~/src/linux/drivers --profile kernel-c --fast
-```
-
-`--fast` skips worker analysis while still using the content-hashed cache.
+The external kernel-specific worker has been removed. The legacy `kernel-c` profile no longer provides kernel-specific findings and will be removed.
 
 ## Common commands
 
@@ -236,7 +195,6 @@ Useful flags for `scan` and `review`:
 - `--markdown`
 - `--content`
 - `--hidden`
-- `--python-worker`
 - `--fail-on <none|info|low|medium|high|critical>`
 - `--summary-only`
 - `--strict-integrations`
@@ -267,7 +225,7 @@ Key notes:
 
 - `metadata` captures the command, root, profile, source, format, truncation, and summary-only mode
 - `stats` captures file counters, total bytes, skipped-large-file counts, and severity totals
-- `integrations` reports worker state and a disabled provider compatibility object
+- `integrations` contains disabled worker and provider compatibility objects
 - `diagnostics` is the structured channel for warnings and errors
 - `files` contains per-file findings, language hints, optional previews, and integration notes
 - local findings may include `line` when the scanner could identify a specific source line
@@ -301,7 +259,7 @@ Resolution order:
 ### Which profile should I use?
 
 - `quick`: default local pass while iterating
-- `security`: secret/safety-oriented review with worker hooks
+- `security`: secret/safety-oriented review
 - `pre-merge`: bounded CI gate with a conservative automation posture
 - `production-readiness`: stronger first-release pass for maintainers
 - `legacy-modernization`: broader cleanup pass for inherited or older repositories
@@ -313,7 +271,7 @@ Tracked examples live under `examples/profiles/` and are meant to be copied into
 
 - `ci-fast.toml`: compact CI gate
 - `my-security.toml`: balanced security-focused local review
-- `maintainer-review.toml`: maintainer-oriented release pass with worker support
+- `maintainer-review.toml`: maintainer-oriented release pass
 - `legacy-audit.toml`: broader legacy cleanup and modernization sweep
 
 ## Custom profile workflow
@@ -328,8 +286,6 @@ Fastest path for a repository-specific profile:
 
 Rule of thumb:
 
-- add more suspicious patterns when you want worker paths to trigger more often
-- reduce suspicious patterns when integrations are firing on too much irrelevant content
 - keep deterministic rules small and explicit for stable CI behavior
 - prefer inheritance over duplicating whole profile bodies
 
@@ -341,7 +297,6 @@ Important hardening choices in this project:
 - symlinks are not followed during scanning
 - profile names and inheritance paths reject traversal-like values
 - profile inheritance depth is bounded
-- worker failures surface as diagnostics
 - `--content` is opt-in because it can surface secrets in output
 - secret-like local rules can flag placeholders and prose
 
@@ -371,7 +326,6 @@ You should be aware of these boundaries when adopting `dn-kernel`:
 
 - rule coverage is intentionally small and explicit, not exhaustive
 - suspicious trigger quality still depends on profile tuning for your repository
-- worker coverage depends on supported languages and available runtimes
 - `dn-kernel` should complement, not replace, specialized security tooling
 
 ## CI and automation use

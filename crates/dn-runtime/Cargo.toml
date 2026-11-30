@@ -14,5 +14,3 @@ serde_yaml.workspace = true
 sha2 = "0.10"
 toml = "0.8"
 thiserror.workspace = true
-
-dn-ipc = { path = "../dn-ipc" }

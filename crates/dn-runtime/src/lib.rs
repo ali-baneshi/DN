@@ -1,7 +1,5 @@
 pub mod rules;
-pub mod worker;
 
-use crate::worker::registry::WorkerRegistry;
 use anyhow::{anyhow, Context, Result};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
@@ -12,8 +10,6 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-
-pub use dn_ipc::{WorkerRequest, WorkerResponse};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Diagnostic {
@@ -68,8 +64,6 @@ pub struct ScanOptions {
     #[serde(default)]
     pub include_content: bool,
     #[serde(default)]
-    pub python_worker: bool,
-    #[serde(default)]
     pub max_files: usize,
     #[serde(default)]
     pub summary_only: bool,
@@ -85,7 +79,6 @@ impl Default for ScanOptions {
             profile_name: "quick".to_string(),
             include_hidden: false,
             include_content: false,
-            python_worker: false,
             max_files: 10_000,
             summary_only: false,
             fast: false,
@@ -112,7 +105,7 @@ struct ScanCache {
     files: std::collections::HashMap<String, CacheEntry>,
 }
 
-const SCAN_CACHE_VERSION: u32 = 4;
+const SCAN_CACHE_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -155,22 +148,7 @@ pub struct AnalyzerConfig {
     #[serde(default = "default_detectors")]
     pub deterministic_rules: Vec<String>,
     #[serde(default)]
-    pub suspicious_patterns: Vec<String>,
-    #[serde(default)]
     pub prioritize: Vec<String>,
-    #[serde(default)]
-    pub min_severity: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WorkerProfileConfig {
-    #[serde(default)]
-    pub enabled: bool,
-    #[serde(default = "default_worker_timeout_ms")]
-    pub timeout_ms: u64,
-    #[serde(default)]
-    pub retries: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,8 +173,6 @@ pub struct RuntimeProfile {
     #[serde(default)]
     pub limits: ScanLimits,
     #[serde(default)]
-    pub worker: WorkerProfileConfig,
-    #[serde(default)]
     pub output: OutputConfig,
     #[serde(default)]
     pub inherits: Option<String>,
@@ -209,17 +185,12 @@ pub struct EffectiveProfile {
     pub name: String,
     pub description: String,
     pub enabled_rules: Vec<String>,
-    pub suspicious_patterns: Vec<String>,
     pub prioritize_rules: Vec<String>,
-    pub min_severity: String,
     pub include_hidden: bool,
     pub include_globs: Vec<String>,
     pub exclude_globs: Vec<String>,
     pub include_binary: bool,
     pub limits: ScanLimits,
-    pub worker_enabled: bool,
-    pub worker_timeout_ms: u64,
-    pub worker_retries: u32,
     pub include_content_preview: bool,
     pub severity_threshold: String,
 }
@@ -350,10 +321,6 @@ fn default_max_files() -> usize {
     20_000
 }
 
-fn default_worker_timeout_ms() -> u64 {
-    10_000
-}
-
 fn default_detectors() -> Vec<String> {
     vec![
         "todo-comment".to_string(),
@@ -392,24 +359,7 @@ impl Default for AnalyzerConfig {
     fn default() -> Self {
         Self {
             deterministic_rules: default_detectors(),
-            suspicious_patterns: vec![
-                "password".to_string(),
-                "secret".to_string(),
-                "api_key".to_string(),
-                "token=".to_string(),
-            ],
             prioritize: vec!["possible-secret".to_string(), "unsafe-usage".to_string()],
-            min_severity: "info".to_string(),
-        }
-    }
-}
-
-impl Default for WorkerProfileConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            timeout_ms: default_worker_timeout_ms(),
-            retries: 1,
         }
     }
 }
@@ -431,7 +381,6 @@ impl Default for RuntimeProfile {
             rules: AnalyzerConfig::default(),
             file_selection: FileSelectionConfig::default(),
             limits: ScanLimits::default(),
-            worker: WorkerProfileConfig::default(),
             output: OutputConfig::default(),
             inherits: None,
             include_hidden: None,
@@ -453,9 +402,7 @@ impl RuntimeProfile {
             } else {
                 self.description
             },
-            rules: if self.rules.deterministic_rules.is_empty()
-                && self.rules.suspicious_patterns.is_empty()
-            {
+            rules: if self.rules.deterministic_rules.is_empty() {
                 parent.rules.clone()
             } else {
                 AnalyzerConfig {
@@ -464,20 +411,10 @@ impl RuntimeProfile {
                     } else {
                         self.rules.deterministic_rules.clone()
                     },
-                    suspicious_patterns: if self.rules.suspicious_patterns.is_empty() {
-                        parent.rules.suspicious_patterns.clone()
-                    } else {
-                        self.rules.suspicious_patterns.clone()
-                    },
                     prioritize: if self.rules.prioritize.is_empty() {
                         parent.rules.prioritize.clone()
                     } else {
                         self.rules.prioritize.clone()
-                    },
-                    min_severity: if self.rules.min_severity.is_empty() {
-                        parent.rules.min_severity.clone()
-                    } else {
-                        self.rules.min_severity.clone()
                     },
                 }
             },
@@ -524,19 +461,6 @@ impl RuntimeProfile {
                     self.limits.max_files
                 },
             },
-            worker: WorkerProfileConfig {
-                enabled: self.worker.enabled || parent.worker.enabled,
-                timeout_ms: if self.worker.timeout_ms == 0 {
-                    parent.worker.timeout_ms
-                } else {
-                    self.worker.timeout_ms
-                },
-                retries: if self.worker.retries == 0 {
-                    parent.worker.retries
-                } else {
-                    self.worker.retries
-                },
-            },
             output: OutputConfig {
                 include_content_preview: if self.output.include_content_preview {
                     true
@@ -558,9 +482,7 @@ impl RuntimeProfile {
             name: self.name.clone(),
             description: self.description.clone(),
             enabled_rules: self.rules.deterministic_rules.clone(),
-            suspicious_patterns: self.rules.suspicious_patterns.clone(),
             prioritize_rules: self.rules.prioritize.clone(),
-            min_severity: self.rules.min_severity.clone(),
             include_hidden: self
                 .include_hidden
                 .unwrap_or(self.file_selection.include_hidden),
@@ -568,9 +490,6 @@ impl RuntimeProfile {
             exclude_globs: self.file_selection.exclude_globs.clone(),
             include_binary: self.file_selection.include_binary,
             limits: self.limits.clone(),
-            worker_enabled: self.worker.enabled,
-            worker_timeout_ms: self.worker.timeout_ms,
-            worker_retries: self.worker.retries,
             include_content_preview: self.output.include_content_preview,
             severity_threshold: self.output.severity_threshold.clone(),
         }
@@ -688,11 +607,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 max_total_bytes: 10 * 1024 * 1024,
                 max_files: 500,
             },
-            worker: WorkerProfileConfig {
-                enabled: false,
-                timeout_ms: 5_000,
-                retries: 0,
-            },
             ..base
         }),
         "security" => {
@@ -703,8 +617,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 .rules
                 .deterministic_rules
                 .push("possible-secret".to_string());
-            profile.rules.suspicious_patterns.push("token".to_string());
-            profile.worker.enabled = true;
             Some(profile)
         }
         "architecture" => Some(RuntimeProfile {
@@ -715,13 +627,7 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                     "large-file".to_string(),
                     "hard-to-read-function".to_string(),
                 ],
-                suspicious_patterns: vec![
-                    "TODO".to_string(),
-                    "FIXME".to_string(),
-                    "XXX".to_string(),
-                ],
                 prioritize: vec!["large-file".to_string(), "todo-comment".to_string()],
-                min_severity: "info".to_string(),
             },
             ..base
         }),
@@ -748,20 +654,13 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
         }),
         "maintainability" => Some(RuntimeProfile {
             description: "Maintainability-focused review profile".to_string(),
-            worker: WorkerProfileConfig {
-                enabled: true,
-                timeout_ms: 8_000,
-                retries: 1,
-            },
             rules: AnalyzerConfig {
                 deterministic_rules: vec![
                     "todo-comment".to_string(),
                     "possible-secret".to_string(),
                     "hardcoded-value".to_string(),
                 ],
-                suspicious_patterns: vec!["TODO".to_string(), "FIXME".to_string()],
                 prioritize: vec!["todo-comment".to_string()],
-                min_severity: "info".to_string(),
             },
             ..base
         }),
@@ -773,11 +672,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                 max_file_read_bytes: 64 * 1024,
                 max_total_bytes: 250 * 1024 * 1024,
                 max_files: 25_000,
-            },
-            worker: WorkerProfileConfig {
-                enabled: true,
-                timeout_ms: 15_000,
-                retries: 1,
             },
             file_selection: FileSelectionConfig {
                 include_hidden: false,
@@ -800,16 +694,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
             },
             rules: AnalyzerConfig {
                 deterministic_rules: vec!["unsafe-usage".to_string(), "kernel-style".to_string()],
-                suspicious_patterns: vec![
-                    "BUG_ON".to_string(),
-                    "goto out".to_string(),
-                    "printk(".to_string(),
-                    "spin_lock(".to_string(),
-                    "mutex_lock(".to_string(),
-                    "rcu_read_lock(".to_string(),
-                    "__init".to_string(),
-                    "__exit".to_string(),
-                ],
                 prioritize: vec![
                     "goto-out-without-cleanup".to_string(),
                     "return-without-unlock".to_string(),
@@ -820,7 +704,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                     "BUG_ON-usage".to_string(),
                     "printk-without-level".to_string(),
                 ],
-                min_severity: "medium".to_string(),
             },
             ..base
         }),
@@ -833,13 +716,7 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                     "deprecated-api".to_string(),
                     "possible-secret".to_string(),
                 ],
-                suspicious_patterns: vec![
-                    "TODO".to_string(),
-                    "FIXME".to_string(),
-                    "XXX".to_string(),
-                ],
                 prioritize: vec!["deprecated-api".to_string(), "possible-secret".to_string()],
-                min_severity: "low".to_string(),
             },
             ..base
         }),
@@ -887,13 +764,7 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
                     "possible-secret".to_string(),
                     "unsafe-usage".to_string(),
                 ],
-                suspicious_patterns: vec![
-                    "TODO".to_string(),
-                    "FIXME".to_string(),
-                    "api_key".to_string(),
-                ],
                 prioritize: vec!["possible-secret".to_string()],
-                min_severity: "medium".to_string(),
             },
             ..base
         }),
@@ -1029,20 +900,6 @@ fn severity_threshold_met(finding: &Finding, threshold: &str) -> bool {
     let t = severity_rank(normalize_severity(threshold));
     let s = severity_rank(normalize_severity(&finding.severity));
     s >= t
-}
-
-fn kernel_rule_allowed(finding: &Finding) -> bool {
-    matches!(
-        finding.rule.as_str(),
-        "goto-out-without-cleanup"
-            | "return-without-unlock"
-            | "null-deref-before-check"
-            | "missing-__init-__exit"
-            | "RCU-missing-annotation"
-            | "sleeping-in-atomic"
-            | "BUG_ON-usage"
-            | "printk-without-level"
-    )
 }
 
 impl EffectiveProfile {
@@ -1302,9 +1159,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     if options.include_hidden {
         profile.include_hidden = true;
     }
-    if options.python_worker {
-        profile.worker_enabled = true;
-    }
     if options.max_files != 0 {
         profile.limits.max_files = options.max_files;
     }
@@ -1329,34 +1183,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     let mut skipped_large_files = 0usize;
     let mut truncated = false;
     let mut errors = Vec::new();
-    let mut worker_mode = if options.fast {
-        "disabled (fast)".to_string()
-    } else {
-        "disabled".to_string()
-    };
-
-    let mut worker_registry = if profile.worker_enabled && !options.fast {
-        let registry = WorkerRegistry::new(profile.worker_timeout_ms, profile.worker_retries);
-        if let Some(cfg) = registry.get("c") {
-            if cfg.retries > 0 {
-                worker_mode = "c".to_string();
-            } else {
-                worker_mode = "c (single-shot)".to_string();
-            }
-        } else if let Some(cfg) = registry.get("python") {
-            if cfg.retries > 0 {
-                worker_mode = "python".to_string();
-            } else {
-                worker_mode = "python (single-shot)".to_string();
-            }
-        }
-        Some(registry)
-    } else {
-        None
-    };
-    let mut pending_batch_c: Vec<(String, String)> = Vec::new();
-    let mut pending_batch_indexes: Vec<usize> = Vec::new();
-
     for entry in walk.build() {
         if total_files_scanned >= profile.limits.max_files
             || total_bytes >= profile.limits.max_total_bytes
@@ -1473,18 +1299,8 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                             || matches!(finding.rule.as_str(), "todo-comment" | "unsafe-usage"))
                 })
                 .collect();
-                let suspicious = !options.fast
-                    && profile
-                        .suspicious_patterns
-                        .iter()
-                        .any(|pat| content.to_lowercase().contains(&pat.to_lowercase()));
-
-                let language = language.unwrap_or_else(|| "unknown".to_string());
                 let file_index = files.len();
                 findings.retain(|finding| {
-                    if profile.name == "kernel-c" {
-                        return kernel_rule_allowed(finding);
-                    }
                     profile.prioritize_rules.contains(&finding.rule)
                         || severity_threshold_met(finding, &profile.severity_threshold)
                 });
@@ -1502,22 +1318,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
                     findings,
                     content_preview,
                 });
-
-                if profile.worker_enabled && suspicious && language == "c" {
-                    pending_batch_indexes.push(file_index);
-                    pending_batch_c.push((rel_path.clone(), content.clone()));
-                } else if profile.worker_enabled && suspicious {
-                    if let Some(registry) = worker_registry.as_mut() {
-                        if registry.supports(&language) {
-                            match registry.analyze(&language, &rel_path, &content) {
-                                Ok(worker_findings) => {
-                                    files[file_index].findings.extend(worker_findings)
-                                }
-                                Err(err) => errors.push(format!("worker {}: {err}", rel_path)),
-                            }
-                        }
-                    }
-                }
 
                 files[file_index].findings.sort_by(|a, b| {
                     severity_rank(normalize_severity(&b.severity))
@@ -1538,56 +1338,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         }
     }
 
-    if !pending_batch_c.is_empty() && pending_batch_c.len() >= 4 {
-        if let Some(registry) = worker_registry.as_mut() {
-            match registry.scan_files("c", &pending_batch_c) {
-                Ok(results) => {
-                    for index in pending_batch_indexes {
-                        let path = files[index].path.clone();
-                        if let Some(worker_findings) = results.get(&path) {
-                            files[index].findings.extend(worker_findings.clone());
-                            if profile.name == "kernel-c" {
-                                files[index].findings.retain(kernel_rule_allowed);
-                            }
-                            files[index].findings.sort_by(|a, b| {
-                                severity_rank(normalize_severity(&b.severity))
-                                    .cmp(&severity_rank(normalize_severity(&a.severity)))
-                            });
-                            if let Some(cache_entry) = cache.files.get_mut(&path) {
-                                cache_entry.findings = files[index].findings.clone();
-                            }
-                        }
-                    }
-                    worker_mode = "c-batch".to_string();
-                }
-                Err(err) => errors.push(format!("worker batch c: {err}")),
-            }
-        }
-    } else if !pending_batch_c.is_empty() {
-        if let Some(registry) = worker_registry.as_mut() {
-            for (path, content) in pending_batch_c {
-                match registry.analyze("c", &path, &content) {
-                    Ok(worker_findings) => {
-                        if let Some(file) = files.iter_mut().find(|file| file.path == path) {
-                            file.findings.extend(worker_findings);
-                            if profile.name == "kernel-c" {
-                                file.findings.retain(kernel_rule_allowed);
-                            }
-                            file.findings.sort_by(|a, b| {
-                                severity_rank(normalize_severity(&b.severity))
-                                    .cmp(&severity_rank(normalize_severity(&a.severity)))
-                            });
-                            if let Some(cache_entry) = cache.files.get_mut(&path) {
-                                cache_entry.findings = file.findings.clone();
-                            }
-                        }
-                    }
-                    Err(err) => errors.push(format!("worker {}: {err}", path)),
-                }
-            }
-            worker_mode = "c".to_string();
-        }
-    }
     save_cache(&root_path, &cache);
 
     let files_selected = files.len();
@@ -1613,12 +1363,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     let total_findings: usize =
         severity.info + severity.low + severity.medium + severity.high + severity.critical;
     let files_skipped = files_discovered.saturating_sub(files_selected);
-    let worker_summary = if profile.worker_enabled {
-        worker_mode.clone()
-    } else {
-        "disabled".to_string()
-    };
-
     let diagnostics: Vec<Diagnostic> = errors
         .iter()
         .map(|message| Diagnostic {
@@ -1643,9 +1387,9 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         },
         integrations: Integrations {
             worker: IntegrationStatus {
-                enabled: profile.worker_enabled,
-                mode: worker_mode.clone(),
-                used: profile.worker_enabled,
+                enabled: false,
+                mode: "disabled".to_string(),
+                used: false,
                 strict: false,
             },
             provider: IntegrationStatus {
@@ -1666,7 +1410,7 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
         root: root_path.to_string_lossy().to_string(),
         profile: profile.name.clone(),
         provider: format!("disabled@{}", profile_source),
-        worker: worker_summary,
+        worker: "disabled".to_string(),
         profile_source: profile_source.clone(),
         files_discovered,
         files_scanned: total_files_scanned,
@@ -1722,7 +1466,7 @@ mod tests {
     fn builtin_profile_exists() {
         let (profile, _) = load_profile("quick", Path::new(".")).unwrap();
         assert_eq!(profile.name, "quick");
-        assert!(!profile.worker.enabled || profile.limits.max_files > 0);
+        assert!(profile.limits.max_files > 0);
     }
 
     #[test]
@@ -1751,7 +1495,6 @@ include_hidden = true
 
         let (profile, source) = load_profile("custom", &repo).unwrap();
         assert_eq!(profile.name, "custom");
-        assert!(profile.worker.enabled);
         assert!(profile.include_hidden.unwrap_or(false));
         match source {
             ProfileSource::Loaded(path) => assert!(path.ends_with("custom.toml")),
@@ -1920,52 +1663,6 @@ max_file_size_bytes = 1024
         };
         let report = scan_repository(&root, &options).unwrap();
         assert_eq!(report.profile, "quick");
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn python_worker_profile_flag_enables_worker_analysis() {
-        let root = make_tmp_root("worker");
-        write_file(&root, "eval.py", "print(eval('2+2'))\n");
-        fs::write(
-            root.join(".dn/profiles/worker.toml"),
-            r#"
-name = "worker"
-[rules]
-deterministic_rules = []
-suspicious_patterns = ["eval("]
-[worker]
-enabled = true
-[file_selection]
-include_binary = true
-"#,
-        )
-        .unwrap();
-
-        let report = scan_repository(
-            &root,
-            &ScanOptions {
-                profile_name: "worker".into(),
-                python_worker: true,
-                ..ScanOptions::default()
-            },
-        )
-        .unwrap();
-
-        assert_eq!(report.files.len(), 1);
-        assert!(
-            report.worker == "python"
-                || report.worker == "python (single-shot)"
-                || report.worker == "c"
-                || report.worker == "c-batch"
-                || report.worker == "c (single-shot)"
-        );
-        assert!(
-            report.errors.is_empty(),
-            "unexpected scan errors: {:?}",
-            report.errors
-        );
-        assert!(!report.files[0].findings.is_empty());
         let _ = fs::remove_dir_all(root);
     }
 }

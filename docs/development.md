@@ -33,33 +33,9 @@ Use trusted local fixtures when testing profile behavior; avoid loading unknown 
 If Docker commands fail here due external registry TLS/network timeouts, record it as an environment issue and proceed with
 CLI/runtime validation from source first; this is an infrastructural limitation, not a confirmed regression.
 
-## Python worker development
-
-```bash
-cd workers/python
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-python dn_worker/__main__.py
-```
-
-## C worker development
-
-```bash
-cd workers/c
-make
-./dn-worker-c test_sample.c
-```
-
-To clean and rebuild:
-```bash
-make clean && make
-```
 ## Optional helpers
 
-- `make setup` creates a virtualenv and installs worker dependencies.
 - `make scan` and `make scan-json` run sample scans over the repository.
-- `scripts/healthcheck.sh` can be used for basic runtime smoke checks.
 
 ## Release checks (recommended before tagging)
 

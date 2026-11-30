@@ -51,8 +51,6 @@ struct ScanCommand {
     #[arg(long)]
     hidden: bool,
     #[arg(long)]
-    python_worker: bool,
-    #[arg(long)]
     fast: bool,
     #[arg(long, value_enum, default_value = "none")]
     fail_on: FailOnSeverity,
@@ -113,8 +111,6 @@ struct FixCommand {
     profile: String,
     #[arg(long)]
     hidden: bool,
-    #[arg(long)]
-    python_worker: bool,
     #[arg(long)]
     json: bool,
     #[arg(long)]
@@ -288,12 +284,7 @@ fn run_scan(_command_name: &str, command: ScanCommand) {
         profile_name: command.profile.clone(),
         include_hidden: command.hidden,
         include_content: command.content,
-        python_worker: command.python_worker,
-        max_files: command.max_files.unwrap_or(if command.python_worker {
-            100_000
-        } else {
-            10_000
-        }),
+        max_files: command.max_files.unwrap_or(10_000),
         summary_only: command.summary_only,
         fast: command.fast,
         format: output_format,
@@ -366,7 +357,6 @@ fn run_profile_show(root: &str, name_or_path: &str, json: bool) {
                 println!("name={}", profile.name);
                 println!("description={}", profile.description);
                 println!("include_hidden={}", profile.include_hidden);
-                println!("worker_enabled={}", profile.worker_enabled);
                 for diagnostic in diagnostics {
                     println!(
                         "diagnostic={} [{}:{}] {}",
@@ -417,60 +407,6 @@ fn run_validate_profile(command: ValidateProfileCommand) {
     }
 }
 
-fn doctor_python_worker(root: &Path) -> Diagnostic {
-    let script = root.join("workers/python/dn_worker.py");
-    if script.exists() {
-        Diagnostic {
-            level: "info".to_string(),
-            source: "doctor".to_string(),
-            code: "python-worker-script-found".to_string(),
-            message: format!("found python worker script at {}", script.display()),
-            path: Some(script.display().to_string()),
-        }
-    } else {
-        Diagnostic {
-            level: "warning".to_string(),
-            source: "doctor".to_string(),
-            code: "python-worker-script-missing".to_string(),
-            message: "python worker script was not found in repository".to_string(),
-            path: Some(script.display().to_string()),
-        }
-    }
-}
-
-fn doctor_python_runtime() -> Diagnostic {
-    let candidates = ["python3", "python"];
-    for candidate in candidates {
-        let output = process::Command::new(candidate).arg("--version").output();
-        if let Ok(output) = output {
-            if output.status.success() {
-                let version = String::from_utf8_lossy(if output.stdout.is_empty() {
-                    &output.stderr
-                } else {
-                    &output.stdout
-                })
-                .trim()
-                .to_string();
-                return Diagnostic {
-                    level: "info".to_string(),
-                    source: "doctor".to_string(),
-                    code: "python-runtime-found".to_string(),
-                    message: format!("found usable Python runtime: {candidate} ({version})"),
-                    path: None,
-                };
-            }
-        }
-    }
-
-    Diagnostic {
-        level: "warning".to_string(),
-        source: "doctor".to_string(),
-        code: "python-runtime-missing".to_string(),
-        message: "python runtime was not found on PATH; python worker cannot start".to_string(),
-        path: None,
-    }
-}
-
 fn doctor_profile_examples(root: &Path) -> Diagnostic {
     let examples_dir = root.join("examples/profiles");
     let count = std::fs::read_dir(&examples_dir)
@@ -508,8 +444,6 @@ fn doctor_profile_examples(root: &Path) -> Diagnostic {
 fn run_doctor(command: DoctorCommand) {
     let root = Path::new(&command.root);
     let mut diagnostics = Vec::new();
-    diagnostics.push(doctor_python_worker(root));
-    diagnostics.push(doctor_python_runtime());
     diagnostics.push(doctor_profile_examples(root));
     let profile_dir = root.join(".dn/profiles");
     diagnostics.push(Diagnostic {
@@ -578,7 +512,6 @@ fn run_fix(command: FixCommand) {
         profile_name: command.profile.clone(),
         include_hidden: command.hidden,
         include_content: false,
-        python_worker: command.python_worker,
         max_files: 10_000,
         summary_only: false,
         fast: true,
