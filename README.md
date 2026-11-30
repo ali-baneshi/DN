@@ -7,7 +7,7 @@ dn-kernel
 [![YAML](https://img.shields.io/badge/YAML-profiles-CB171E?logo=yaml&logoColor=white)](https://yaml.org/)
 [![JSON](https://img.shields.io/badge/JSON-schemas%20%26%20protocol-5E5C5C?logo=json&logoColor=white)](https://www.json.org/json-en.html)
 [![Markdown](https://img.shields.io/badge/Markdown-reporting-000000?logo=markdown)](https://www.markdownguide.org/)
-[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI%2Fsmoke%2Fdocs-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
+[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
 
 `dn-kernel` is a local-first repository review CLI for scanning source trees and producing structured, repeatable findings for maintainers, reviewers, and CI pipelines.
 
@@ -24,7 +24,7 @@ It sits between ad-hoc grep scripts and heavyweight security/review platforms: f
 - `TOML` and `YAML`: local and inherited profile definitions
 - `JSON`: machine-readable output, protocol payloads, automation contract
 - `Markdown`: human-readable review reporting and handbook-style docs
-- `GitHub Actions`: CI, smoke validation, and docs consistency checks
+- `GitHub Actions`: formatting, lint, test, and installation checks
 
 ## What this tool is
 
@@ -185,7 +185,7 @@ The current registry now includes 19 built-in deterministic rules spanning maint
 
 ## Current status
 
-`dn-kernel` `v1.1.0` is the current stable release target and is intended to be adoptable for local use, CI experiments, and maintainers preparing or auditing repositories.
+`dn-kernel` `v1.0.0` is the current release version and is intended for local use and CI experiments.
 
 Current guarantees:
 
@@ -193,7 +193,7 @@ Current guarantees:
 - CLI behavior is covered by unit/integration tests
 - schema version `2` is the active JSON compatibility surface
 - worker and provider integrations are opt-in and explicitly reported
-- GitHub workflows validate CI, smoke behavior, and docs consistency
+- The CI workflow checks formatting, clippy, tests, and installation
 
 ## Quick start
 
@@ -374,13 +374,8 @@ For deeper detail, see `docs/threat-model.md`.
 
 ## Distribution and installation
 
-The repository now includes release/distribution scaffolding for:
-
-- binary release archives via `.github/workflows/release.yml`
-- a starter Homebrew formula at `packaging/homebrew/dn-kernel.rb`
-- an official composite GitHub Action at `.github/actions/dn-kernel`
-
-These files are release-ready scaffolding, but Homebrew SHA256 values must be filled from real tagged release artifacts before public package publication.
+Install from the local source tree with `cargo install --path apps/dn-cli`.
+The remaining packaging scaffolding is not covered by the installation check.
 
 ## Safe autofix
 

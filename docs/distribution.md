@@ -1,14 +1,13 @@
 # Distribution
 
-`dn-kernel` is prepared for binary release distribution.
+Build and install the CLI from the source tree:
 
-## Release workflow
+```sh
+cargo build --release
+cargo install --path apps/dn-cli
+```
 
-`.github/workflows/release.yml` builds release archives for:
-
-- `x86_64-unknown-linux-gnu`
-- `x86_64-apple-darwin`
-- `aarch64-apple-darwin`
+CI runs `sh scripts/install-smoke.sh` to check a local installation.
 
 ## Homebrew
 

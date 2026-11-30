@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Replace conflicting and non-enforcing workflows with a single CI workflow for formatting, clippy, tests, and an installation smoke check.
+- Track the Cargo lockfile and stop tracking generated C build outputs and scan caches.
+
 ## [1.0.0] - 2026-05-19
 
 ### Added

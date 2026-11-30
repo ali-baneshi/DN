@@ -1357,7 +1357,8 @@ fn resolve_profile_from_file(
                 .into_iter()
                 .find(|candidate| candidate.exists())
         {
-            let (base, _) = resolve_profile_from_file(&base_path, root, seen, seen_names, visited + 1)?;
+            let (base, _) =
+                resolve_profile_from_file(&base_path, root, seen, seen_names, visited + 1)?;
             base
         } else if let Some(profile) = builtin_profile(&inherits) {
             profile
@@ -1419,13 +1420,7 @@ pub fn load_profile(name_or_path: &str, root: &Path) -> Result<(RuntimeProfile, 
         }
         let mut seen = HashSet::new();
         let mut seen_names = HashSet::new();
-        return resolve_profile_from_file(
-            path,
-            root,
-            &mut seen,
-            &mut seen_names,
-            0,
-        );
+        return resolve_profile_from_file(path, root, &mut seen, &mut seen_names, 0);
     }
 
     if !is_profile_name_safe(name_or_path) {

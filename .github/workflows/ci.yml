@@ -5,41 +5,19 @@ on:
   pull_request:
 
 jobs:
-  rust:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Check
-        run: cargo check --workspace
-      - name: Build
-        run: cargo build --workspace
-<<<<<<< HEAD
-      - name: Build C worker
-        run: make -C workers/c
-      - name: Test
-        run: cargo test --workspace
-=======
-      - name: Test
-        run: cargo test --workspace
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
->>>>>>> feature/persistent-workers
-      - name: Fmt
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
         run: cargo fmt --all --check
-
-  c-worker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build C Worker
-        run: cd workers/c && make
-      - name: Test C Worker
-<<<<<<< HEAD
-        run: sh tests/c/run.sh
-=======
-        run: cd workers/c && ./dn-worker-c test_sample.c | jq .
->>>>>>> feature/persistent-workers
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Install smoke
+        run: sh scripts/install-smoke.sh

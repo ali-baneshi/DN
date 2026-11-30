@@ -300,7 +300,7 @@ impl WorkerSession {
             ));
         }
 
-         Ok(())
+        Ok(())
     }
 
     fn map_findings(source: &str, findings: Vec<WorkerFinding>) -> Vec<Finding> {
@@ -316,5 +316,5 @@ impl WorkerSession {
                 source: Some(source.to_string()),
             })
             .collect()
-      }
-   }
+    }
+}

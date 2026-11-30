@@ -19,6 +19,7 @@ Use trusted local fixtures when testing profile behavior; avoid loading unknown 
 - Format: `cargo fmt --all`
 - Test: `cargo test --workspace`
 - Build: `cargo build --workspace`
+- Install smoke: `sh scripts/install-smoke.sh`
 - CLI quick smoke checks:
   - `cargo run -p dn-cli -- scan . --profile quick`
   - `cargo run -p dn-cli -- scan . --profile security --json`

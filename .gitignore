@@ -15,10 +15,9 @@ htmlcov
 dist
 build
 *.log
-Cargo.lock
 !.env.example
 report.json
-<<<<<<< HEAD
 .kilo/
-=======
->>>>>>> feature/persistent-workers
+**/.dn-cache
+/workers/c/dn-worker-c
+/workers/c/*.o
