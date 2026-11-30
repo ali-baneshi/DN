@@ -332,3 +332,153 @@ fn json_output_failure_returns_runtime_exit() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("failed to write report"));
 }
+
+#[test]
+fn truncated_scan_can_succeed_before_reaching_a_finding() {
+    let root = TestRoot::new();
+    root.write("a.py", "pass\n");
+    root.write("b.py", "password = 'gT9kM2qR8xY4zN6v'\n");
+    let output = root.scan(&["--max-files", "1", "--fail-on", "high", "--json"]);
+    assert_eq!(output.status.code(), Some(0));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["truncated"], true);
+    assert_eq!(report["files_scanned"], 1);
+    assert_eq!(report["stats"]["findings_total"], 0);
+    assert_eq!(report["files"][0]["path"], "a.py");
+
+    let output = root.scan(&["--max-files", "1"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(!String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("truncated="));
+}
+
+#[test]
+fn read_prefix_can_hide_findings_without_truncation() {
+    let root = TestRoot::new();
+    root.write(
+        ".dn/profiles/short.toml",
+        "name = 'short'\n[limits]\nmax_file_read_bytes = 5\n",
+    );
+    root.write("code.py", "pass\npassword = 'gT9kM2qR8xY4zN6v'\n");
+
+    let limited = root.json(&["--profile", "short"]);
+    assert_eq!(limited["truncated"], false);
+    assert_eq!(limited["files_skipped"], 0);
+    assert_eq!(limited["files_scanned"], 1);
+    assert_eq!(limited["stats"]["findings_total"], 0);
+
+    let complete = root.json(&[]);
+    assert_eq!(complete["stats"]["findings_total"], 1);
+    assert_eq!(
+        complete["files"][0]["findings"][0]["rule"],
+        "hardcoded-value"
+    );
+}
+
+#[test]
+fn unsupported_files_are_counted_without_rule_analysis() {
+    let root = TestRoot::new();
+    let content = "# TODO: follow up\npassword = 'gT9kM2qR8xY4zN6v'\n";
+    root.write("README.md", content);
+    let report = root.json(&["--profile", "strict"]);
+    assert_eq!(report["files_scanned"], 1);
+    assert_eq!(report["stats"]["findings_total"], 0);
+    assert_eq!(report["files"][0]["path"], "README.md");
+
+    root.write("code.py", content);
+    let report = root.json(&["--profile", "strict"]);
+    assert_eq!(report["files_scanned"], 2);
+    assert_eq!(report["stats"]["findings_total"], 2);
+    assert!(report["files"][0]["findings"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(report["files"][1]["path"], "code.py");
+}
+
+#[test]
+fn content_previews_appear_only_in_json_reports() {
+    let root = TestRoot::new();
+    let content = "value = 'private preview marker'\n";
+    root.write("code.py", content);
+    let report = root.json(&["--content"]);
+    assert_eq!(report["files"][0]["content_preview"], content);
+
+    for args in [&["--content"][..], &["--content", "--markdown"][..]] {
+        let output = root.scan(args);
+        assert_eq!(output.status.code(), Some(0));
+        assert!(!String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("private preview marker"));
+    }
+}
+
+#[test]
+fn credential_length_is_measured_in_utf8_bytes() {
+    let root = TestRoot::new();
+    root.write(
+        "code.py",
+        "first_password = 'ééééé'\nsecond_password = 'éééééé'\n",
+    );
+    let report = root.json(&[]);
+    assert_eq!(report["stats"]["findings_total"], 1);
+    assert_eq!(report["files"][0]["findings"][0]["rule"], "hardcoded-value");
+    assert_eq!(report["files"][0]["findings"][0]["line"], 2);
+}
+
+#[test]
+fn documented_file_types_have_applicable_rules() {
+    for (path, marker) in [
+        ("code.rs", "//"),
+        ("code.py", "#"),
+        ("code.js", "//"),
+        ("code.jsx", "//"),
+        ("code.ts", "//"),
+        ("code.tsx", "//"),
+        ("code.java", "//"),
+        ("code.go", "//"),
+        ("code.php", "//"),
+        ("code.rb", "#"),
+        ("code.sh", "#"),
+        ("code.bash", "#"),
+        ("settings.toml", "#"),
+        (".env", "#"),
+        (".env.local", "#"),
+    ] {
+        let content = format!("{marker} TODO: follow up\n");
+        let findings = dn_runtime::rules::analyze_registered_rules(path, None, &content);
+        assert_eq!(findings.len(), 1, "{path}");
+        assert_eq!(findings[0].rule, "todo-comment", "{path}");
+    }
+}
+
+#[test]
+fn custom_file_selection_does_not_inherit_builtin_exclusions() {
+    let root = TestRoot::new();
+    root.write(
+        ".dn/profiles/selection.toml",
+        "name = 'selection'\n[file_selection]\ninclude_hidden = true\n",
+    );
+    let (builtin, _) = dn_runtime::load_profile("default", &root.0).unwrap();
+    assert_eq!(
+        builtin.file_selection.exclude_globs,
+        [".git/**", "target/**", "node_modules/**"]
+    );
+    let (custom, _) = dn_runtime::load_profile("selection", &root.0).unwrap();
+    assert!(custom.file_selection.include_hidden);
+    assert!(custom.file_selection.exclude_globs.is_empty());
+}
+
+#[test]
+fn local_ignore_has_no_reinclusion_or_invalid_pattern_diagnostic() {
+    let root = TestRoot::new();
+    root.write(".dn/ignore", "*.py\n!kept.py\n[invalid\n");
+    root.write("kept.py", "# TODO: follow up\n");
+    root.write("other.rs", "// TODO: follow up\n");
+    let report = root.json(&["--profile", "strict"]);
+    assert_eq!(report["files_scanned"], 1);
+    assert_eq!(report["files"][0]["path"], "other.rs");
+    assert!(report["diagnostics"].as_array().unwrap().is_empty());
+    assert!(report["errors"].as_array().unwrap().is_empty());
+}

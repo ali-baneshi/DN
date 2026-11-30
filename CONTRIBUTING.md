@@ -41,9 +41,14 @@ sh scripts/install-smoke.sh
 ```bash
 cargo run -p dn-cli -- scan . --profile default --json --summary-only
 cargo run -p dn-cli -- scan . --profile strict --json --fail-on medium
-cargo run -p dn-cli -- scan . --profile strict --markdown --content
+cargo run -p dn-cli -- scan . --profile strict --markdown
 cargo run -p dn-cli -- rules --json
 ```
+
+The thresholded scan can return exit code `2` when it reports a medium or
+higher finding. `scripts/install-smoke.sh` builds and installs with Cargo's
+offline mode, so the Rust toolchain and locked dependencies must already be
+available locally.
 
 ## Code standards
 

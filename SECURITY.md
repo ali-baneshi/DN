@@ -21,14 +21,16 @@ If no dedicated contact is published, request a private reporting path from the 
 
 ## Expected risk areas
 
-- `--content` previews can expose secrets or sensitive code.
-- scanning large or adversarial repositories can create CPU or memory pressure within configured limits.
-- JSON and Markdown reports can contain file paths, previews, and finding metadata; treat them as potentially sensitive artifacts.
+- JSON `--content` previews can expose secrets or sensitive code.
+- JSON and Markdown reports can contain paths and finding metadata; treat reports as potentially sensitive artifacts.
+- Scan limits do not guarantee complete coverage or bound all traversal work, CPU time, or memory use.
+- Heuristic findings can miss issues and can flag safe code. A successful exit does not establish that a repository is safe.
+- A repository's `.dn/profiles/` can override built-in profile names and change the rules or limits used.
 
 ## Hardening guidance for operators
 
-- Keep custom profiles under version control.
-- Review custom profiles in shared environments.
-- Prefer `--json` in CI so `diagnostics` can be inspected programmatically.
+- Keep trusted custom profiles under version control and review them in shared environments.
+- Use an explicit trusted profile path or check `profile_source` when scanning an untrusted repository.
+- Inspect JSON `truncated`, skipped-file counts, and `diagnostics` in CI, along with the expected file scope. These fields do not identify every omission.
 - Avoid sharing `--content` reports outside controlled environments.
-- Use explicit profiles rather than ad-hoc local file paths when repeatability matters.
+- Pin the profile and account for local and global ignore settings when repeatability matters.

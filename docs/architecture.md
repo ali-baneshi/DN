@@ -16,15 +16,18 @@ A scan accepts a directory or a single file. Named profiles resolve from the
 directory being scanned, or from the file's parent. Local TOML profiles override
 built-ins of the same name. Directory entries are visited in sorted order at
 each level; ignore rules and profile globs filter candidates before limits are
-applied. Directory traversal does not follow symlinks; an explicitly named
-root is canonicalized.
+applied. Git ignore settings outside the scan root can affect selection.
+Directory traversal does not follow symlinks; an explicitly named root is
+canonicalized.
 
 The runtime checks file size and cumulative selected size before reading, and
 reads at most the configured prefix. Binary and invalid UTF-8 prefixes are
-skipped by default. It then runs the single registry, filters findings using
-the profile, and orders findings by severity, line, and rule ID. All retained
-rules report line numbers. The scanner does not write a persistent cache,
-modify scanned files, launch workers, or call a network service.
+skipped by default. It then runs the single registry for recognized file types,
+filters findings using the profile, and orders findings by severity, line, and
+rule ID. Unsupported types may still count as scanned. All retained rules
+report line numbers. The limits do not guarantee a complete scan or bound all
+traversal work. The scanner does not write a persistent cache, modify scanned
+files, launch workers, or call a network service.
 
 The CLI and runtime are implemented in `apps/dn-cli/src/main.rs`,
 `crates/dn-runtime/src/lib.rs`, and `crates/dn-runtime/src/rules.rs`.

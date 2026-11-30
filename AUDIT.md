@@ -104,6 +104,10 @@ Unreleased section records removals (`CHANGELOG.md`).
 | --- | --- |
 | README: local native scanner, no worker or network service. | Runtime source has no worker/provider execution path (`crates/dn-runtime/src/lib.rs:590`); the copied-binary smoke runs with an empty `PATH` (`scripts/install-smoke.sh`). A representative process/network trace is recorded under Distribution. |
 | README: commands, flags, exit codes, profiles and limits. | `apps/dn-cli/tests/contract.rs:70` compares help with README, executes its TOML example and checks selection; `apps/dn-cli/tests/characterization.rs:388` tests thresholds; `crates/dn-runtime/src/lib.rs:859` checks defaults. |
+| README: success and `truncated: false` do not prove complete coverage. | A file-count-limited scan can exit 0 before a finding (`apps/dn-cli/tests/contract.rs:337`); a read-prefix limit can hide a finding without setting `truncated` (`apps/dn-cli/tests/contract.rs:357`); an oversized file can be skipped with `truncated: false` (`apps/dn-cli/tests/contract.rs:243`). |
+| README: unsupported files can count as scanned without rule analysis. | A Markdown file is selected and produces no findings even with matching source patterns, while the same Python content produces findings (`apps/dn-cli/tests/contract.rs:380`; `crates/dn-runtime/src/rules.rs:376`). |
+| README: recognized extensions and custom selection behavior. | Rule applicability for each documented extension is checked at `apps/dn-cli/tests/contract.rs:431`; a custom `[file_selection]` table does not inherit built-in exclusion globs (`apps/dn-cli/tests/contract.rs:457`). |
+| README: `.dn/ignore` uses globs rather than Git re-inclusion and ignores invalid patterns without a diagnostic. | Both cases are exercised by `apps/dn-cli/tests/contract.rs:474`; parsing and matching are implemented at `crates/dn-runtime/src/lib.rs:340`. |
 | README and `docs/architecture.md`: sorted, bounded, ignore-aware local traversal. | `crates/dn-runtime/src/lib.rs:590`; ordering, boundaries, ignore rules, hidden files, binary data, and symlink loops are tested in `apps/dn-cli/tests/contract.rs:193`. |
 | `docs/output.md`: stable v2 keys/types, matching counts and summary semantics. | Serde structs are at `crates/dn-runtime/src/lib.rs:13`; the normalized JSON golden is `tests/fixtures/characterization/golden/scan.json`; parity and output errors are tested in `apps/dn-cli/tests/contract.rs:155` and `apps/dn-cli/tests/contract.rs:322`. |
 | `docs/rules.md`: registry IDs, severities, examples and measured precision. | `apps/dn-cli/tests/precision.rs:25` measures the labeled corpus and `apps/dn-cli/tests/precision.rs:114` compares documented IDs/severities with the registry. The result is specific to the small corpus, not real-world accuracy. |
@@ -237,6 +241,10 @@ fixtures, safe code and embedded examples
 strict self-scan command shown below printed `49  44  0  0`: scanned files,
 all findings, findings outside fixtures, and findings in README/LICENSE/
 CHANGELOG/docs. The 44 findings are in intentionally vulnerable fixtures.
+The absence of Markdown findings does not demonstrate analysis of prose:
+Markdown resolves to an unsupported rule language, and unsupported files may
+still count as scanned (`crates/dn-runtime/src/rules.rs:376`,
+`apps/dn-cli/tests/contract.rs:380`).
 
 ```sh
 target/debug/dn-cli scan . --profile strict --json |
@@ -307,6 +315,21 @@ $ sh scripts/install-smoke.sh
 install smoke passed
 ```
 
+After the documentation revision, the following working-tree checks also
+passed; the 65 tests include the new coverage and profile-limit cases:
+
+```text
+$ cargo fmt --all --check
+$ cargo clippy --workspace --all-targets -- -D warnings
+Finished dev profile
+$ cargo test --workspace
+test result: ok. 2 + 13 + 15 + 21 + 3 + 11 passed; 0 failed
+$ cargo build --release --locked
+Finished release profile
+$ sh scripts/install-smoke.sh
+install smoke passed
+```
+
 ## Hygiene and recovery
 
 The two pre-existing cache files were preserved, not deleted or overwritten:
@@ -337,7 +360,9 @@ Recovery can use ordinary new revert commits or inspect baseline
 | Risk | Evidence and mitigation |
 | --- | --- |
 | A lexical rule misses a real issue or reports a benign construct. | `docs/rules.md` documents scope and the small measured corpus; findings require human review. |
-| The read prefix, file limit, size limit, ignored files, or invalid UTF-8 omit content. | Defaults and overrides are in `README.md`; boundary tests are in `apps/dn-cli/tests/contract.rs:242`. |
+| The read prefix, file limit, size limit, ignored files, or invalid UTF-8 omit content while the scan succeeds. | A truncated scan can exit 0 (`apps/dn-cli/tests/contract.rs:337`); a prefix limit can omit a finding without setting `truncated` (`apps/dn-cli/tests/contract.rs:357`); a size skip can leave `truncated` false (`apps/dn-cli/tests/contract.rs:243`). `README.md` documents the limitation and coverage signals. |
+| A scanned-file count or a clean prose scan suggests unsupported files were analyzed. | Markdown is counted without applicable rules in `apps/dn-cli/tests/contract.rs:380`; recognized languages are selected in `crates/dn-runtime/src/rules.rs:376`. |
+| Custom selection and local ignore patterns can include or exclude unexpected paths. | A custom `[file_selection]` table loses the built-in exclusion list unless explicitly supplied (`apps/dn-cli/tests/contract.rs:457`); `.dn/ignore` does not re-include paths with `!` and ignores invalid globs without diagnostics (`apps/dn-cli/tests/contract.rs:474`). |
 | Local/global ignore settings or custom profiles change results. | Profile loading and traversal are in `crates/dn-runtime/src/lib.rs:562` and `crates/dn-runtime/src/lib.rs:590`; deterministic comparisons assume unchanged inputs and environment (`docs/output.md`). |
 | Preview output exposes sensitive text. | `--content` is opt-in (`apps/dn-cli/src/main.rs:30`); `SECURITY.md` advises treating reports as sensitive. |
 | Unsupported platforms or native library differences affect installation. | The recorded smoke and `ldd` results are Linux-only (Distribution and validation); other operating systems were not verified. |
