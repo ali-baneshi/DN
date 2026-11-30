@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help fmt lint test build run clean docker-up docker-down check scan scan-json
+.PHONY: help fmt lint test build run clean check scan scan-json
 
 help:
 	@echo "Targets:"
@@ -12,8 +12,6 @@ help:
 	@echo "  make scan        - scan current repo"
 	@echo "  make scan-json   - scan current repo as json"
 	@echo "  make clean       - cargo clean"
-	@echo "  make docker-up   - start docker compose"
-	@echo "  make docker-down - stop docker compose"
 	@echo "  make check       - fmt + lint + test"
 
 fmt:
@@ -39,11 +37,5 @@ scan-json:
 
 clean:
 	cargo clean
-
-docker-up:
-	docker compose up --build
-
-docker-down:
-	docker compose down
 
 check: fmt lint test

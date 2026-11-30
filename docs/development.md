@@ -26,12 +26,6 @@ Use trusted local fixtures when testing profile behavior; avoid loading unknown 
   - `cargo run -p dn-cli -- scan . --profile strict --json`
 - `cargo run -p dn-cli -- scan . --profile strict --markdown`
 - `cargo run -p dn-cli -- scan . --profile strict --json --content`
-- `docker build -t dn-kernel -f docker/Dockerfile .`
-- `docker run --rm -v "$PWD":/workspace -w /workspace dn-kernel scan /workspace --profile default --json`
-
-If Docker commands fail here due external registry TLS/network timeouts, record it as an environment issue and proceed with
-CLI/runtime validation from source first; this is an infrastructural limitation, not a confirmed regression.
-
 ## Optional helpers
 
 - `make scan` and `make scan-json` run sample scans over the repository.
@@ -43,8 +37,6 @@ CLI/runtime validation from source first; this is an infrastructural limitation,
 - `cargo test --workspace`
 - `cargo run -p dn-cli -- scan . --profile default --json`
 - `cargo run -p dn-cli -- scan . --profile strict --markdown`
-- `rg -n "unknown profile|Docker readiness|TLS" README.md docs/*.md` (quick docs-path consistency check).
 - `CHANGELOG.md` updated for user-visible changes
 - docs and command examples reviewed for behavior alignment
 - version intentionally bumped for release
-- Docker release-readiness should remain blocked if build/run cannot be reproducibly validated in your environment.

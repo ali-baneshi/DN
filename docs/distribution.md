@@ -7,10 +7,6 @@ cargo build --release
 cargo install --path apps/dn-cli
 ```
 
-CI runs `sh scripts/install-smoke.sh` to check a local installation.
-
-## Homebrew
-
-A starter formula is provided at `packaging/homebrew/dn-kernel.rb`.
-
-Before publishing a formula externally, replace the placeholder SHA256 values with the real checksums from the tagged release artifacts.
+CI runs `sh scripts/install-smoke.sh` to build a release, copy only the
+binary to a temporary directory outside the checkout, scan a separate fixture
+with a minimal environment, and check `cargo install --path apps/dn-cli`.

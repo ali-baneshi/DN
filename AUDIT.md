@@ -295,9 +295,35 @@ rule ID (`crates/dn-runtime/src/lib.rs`; tests
 
 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
 warnings`, `cargo test --workspace` (54 tests), and
-`sh scripts/install-smoke.sh` all exit 0. Source Rust LOC is 2,061, down
-457 from slice 4 (`rg --files apps crates -g '*.rs' | rg '/src/' | xargs wc
+`sh scripts/install-smoke.sh` all exit 0. Source Rust LOC is 2,060, down
+458 from slice 4 (`rg --files apps crates -g '*.rs' | rg '/src/' | xargs wc
 -l | tail -1`); the lockfile retains 53 packages.
+
+### Slice 6: standalone distribution
+
+- `cargo build --release` exits 0. `sh scripts/install-smoke.sh` builds
+  with `--locked --offline`, copies only the release binary to a temporary
+  directory outside the repository, and scans a separate Python fixture with
+  an empty home and executable search path. It then runs `cargo install
+  --locked --offline --path apps/dn-cli --root <temporary-root>` and scans
+  the same fixture with the installed binary. Both reports contain schema
+  version 2, one scanned file, and a `weak-hash-usage` finding at line 2;
+  the script prints `install smoke passed`.
+- `rg -n 'CARGO_MANIFEST_DIR|env!|option_env!|/home/'
+  apps/dn-cli/src crates/dn-runtime/src` returns no matches. A representative
+  `strace -f -e trace=process,network target/release/dn-cli scan
+  tests/fixtures/precision/positive/rust.rs --json` shows only the initial
+  `execve` and `exit_group(0)`, with no child process or network syscall.
+  This trace covers that scan, not every possible operating-system path.
+- `ldd target/release/dn-cli` reports the system C runtime and
+  `libgcc_s.so.1`; the binary is native but is not statically linked.
+  Docker, Nix and Homebrew packaging were removed
+  (`git diff --stat d69c79d`); no scanning behavior was intentionally lost.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test --workspace` (54 tests), and
+  `sh scripts/install-smoke.sh` exit 0. Source Rust LOC is 2,060, unchanged;
+  the lockfile retains 53 packages. The prior 2,061-line count was measured
+  before final formatting; `git show d69c79d:<source-file>` totals 2,060.
 
 ### Actual scans
 
