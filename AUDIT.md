@@ -153,6 +153,16 @@ green. No clean-checkout post-change check is claimed yet.
   down 3. The pre-existing user cache hashes are unchanged (`sha256sum
   .dn-cache tests/c/.dn-cache`).
 
+### Slice 3: kernel profile removal
+
+- The `kernel-c` built-in, subtree selector, example profile, and workflow
+  guide were removed (`git diff --stat 6f415e9`). The CLI rejects that built-in
+  profile when no local replacement exists (`apps/dn-cli/tests/cli.rs:134`).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, and `sh scripts/install-smoke.sh` exit 0. `cargo test
+  --workspace` passes 8 characterization, 19 CLI, and 15 runtime tests.
+- Source Rust LOC is 3,413, down 65; the lockfile remains at 83 packages.
+
 ### Actual scans
 
 The prebuilt `target/debug/dn-cli` and a newly built baseline binary produced the

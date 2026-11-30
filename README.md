@@ -156,10 +156,6 @@ cargo install --path apps/dn-cli
 dn-cli scan . --profile quick
 ```
 
-## Kernel scanning
-
-The external kernel-specific worker has been removed. The legacy `kernel-c` profile no longer provides kernel-specific findings and will be removed.
-
 ## Common commands
 
 ```bash

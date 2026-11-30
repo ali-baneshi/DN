@@ -131,6 +131,17 @@ fn cli_rejects_removed_worker_flag() {
 }
 
 #[test]
+fn cli_rejects_removed_kernel_profile() {
+    let dir = temp_dir("removed-kernel");
+    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+        .args(["scan", dir.to_str().unwrap(), "--profile", "kernel-c"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown profile"));
+}
+
+#[test]
 fn cli_summary_only_json_empties_files() {
     let dir = temp_dir("summary-only-cli");
     write(&dir, "secret.txt", "password = \"hello123\"\n");

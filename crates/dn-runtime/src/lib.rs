@@ -664,49 +664,6 @@ fn builtin_profile(name: &str) -> Option<RuntimeProfile> {
             },
             ..base
         }),
-        "kernel-c" => Some(RuntimeProfile {
-            name: name.to_string(),
-            description: "Linux kernel C review profile".to_string(),
-            limits: ScanLimits {
-                max_file_size_bytes: 2 * 1024 * 1024,
-                max_file_read_bytes: 64 * 1024,
-                max_total_bytes: 250 * 1024 * 1024,
-                max_files: 25_000,
-            },
-            file_selection: FileSelectionConfig {
-                include_hidden: false,
-                include_globs: vec![
-                    "drivers/**".to_string(),
-                    "fs/**".to_string(),
-                    "include/**".to_string(),
-                    "ipc/**".to_string(),
-                    "kernel/**".to_string(),
-                    "mm/**".to_string(),
-                    "net/**".to_string(),
-                ],
-                exclude_globs: vec![
-                    ".git/**".to_string(),
-                    "Documentation/**".to_string(),
-                    "samples/**".to_string(),
-                    "tools/**".to_string(),
-                ],
-                include_binary: false,
-            },
-            rules: AnalyzerConfig {
-                deterministic_rules: vec!["unsafe-usage".to_string(), "kernel-style".to_string()],
-                prioritize: vec![
-                    "goto-out-without-cleanup".to_string(),
-                    "return-without-unlock".to_string(),
-                    "null-deref-before-check".to_string(),
-                    "missing-__init-__exit".to_string(),
-                    "RCU-missing-annotation".to_string(),
-                    "sleeping-in-atomic".to_string(),
-                    "BUG_ON-usage".to_string(),
-                    "printk-without-level".to_string(),
-                ],
-            },
-            ..base
-        }),
         "legacy-modernization" => Some(RuntimeProfile {
             name: name.to_string(),
             description: "Legacy modernization profile".to_string(),
@@ -935,27 +892,6 @@ fn is_included(path: &Path, include: &GlobSet, exclude: &GlobSet) -> bool {
     include.is_match(rel.as_ref()) && !exclude.is_match(rel.as_ref())
 }
 
-fn adapt_kernel_profile_for_subtree(profile: &mut EffectiveProfile, root: &Path) {
-    if profile.name != "kernel-c" {
-        return;
-    }
-
-    let Some(name) = root.file_name().and_then(|name| name.to_str()) else {
-        return;
-    };
-
-    let subtree_roots = ["drivers", "fs", "include", "ipc", "kernel", "mm", "net"];
-    if subtree_roots.contains(&name) {
-        profile.include_globs = vec!["**/*.c".to_string(), "**/*.h".to_string()];
-        profile.exclude_globs = vec![
-            ".git/**".to_string(),
-            "Documentation/**".to_string(),
-            "samples/**".to_string(),
-            "tools/**".to_string(),
-        ];
-    }
-}
-
 fn profile_path_candidates(root: &Path, name: &str) -> Vec<PathBuf> {
     [("toml"), ("yaml"), ("yml")]
         .into_iter()
@@ -1155,7 +1091,6 @@ pub fn scan_repository(root: impl AsRef<Path>, options: &ScanOptions) -> Result<
     let (base_profile, source) =
         load_profile(&options.profile_name, root).context("load profile")?;
     let mut profile = base_profile.to_effective();
-    adapt_kernel_profile_for_subtree(&mut profile, &root_path);
     if options.include_hidden {
         profile.include_hidden = true;
     }
