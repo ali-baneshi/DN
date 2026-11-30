@@ -15,7 +15,6 @@ htmlcov
 dist
 build
 *.log
-!.env.example
 report.json
 .kilo/
 **/.dn-cache

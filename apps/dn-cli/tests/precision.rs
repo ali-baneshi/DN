@@ -78,6 +78,15 @@ fn every_rule_meets_precision_on_labeled_corpus() {
             "{rule} precision is {:.1}%",
             precision * 100.0
         );
+        let documentation = include_str!("../../../docs/rules.md");
+        let row = documentation
+            .lines()
+            .find(|line| line.starts_with(&format!("| `{rule}` |")))
+            .unwrap();
+        let fields: Vec<_> = row.split('|').collect();
+        assert_eq!(fields[4].trim().parse::<usize>().unwrap(), true_positives);
+        assert_eq!(fields[5].trim().parse::<usize>().unwrap(), false_positives);
+        assert_eq!(fields[6].trim(), format!("{:.0}%", precision * 100.0));
     }
 }
 

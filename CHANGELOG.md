@@ -19,6 +19,7 @@
 - Remove the obsolete `--fast`, `--strict-integrations`, and `--md` flags. Sort directory traversal before limits, identify direct files by basename, and skip binary or invalid UTF-8 inputs by default.
 - Narrow the registry to ten line-aware rules measured against labeled positives and negatives. Remove `possible-secret`, `large-file`, `deprecated-api`, `hard-to-read-function`, `debug-print`, `commented-out-code`, `network-without-timeout`, `path-traversal-join`, and `assert-or-panic-in-production`; these broad checks produced noise or lacked enough context.
 - Remove the unverified Docker, Nix, and Homebrew packaging. The release and install smoke runs a copied standalone binary outside the source tree.
+- Consolidate the documentation around installation, architecture, output, and measured rules; remove the obsolete worker and AI environment template.
 
 ### Tests
 

@@ -1,44 +1,32 @@
-# Runtime Architecture
+# Architecture
 
-`dn-kernel` is split into a small CLI and a reusable runtime crate.
+`dn-cli` is one native executable built from two workspace crates. The CLI
+parses arguments, renders reports, and sets exit codes; `dn-runtime` loads
+profiles, selects files, runs the registry, and builds the report.
 
-## Components
+```text
+scan <path> -> validate profile -> sorted, ignore-aware traversal
+            -> bounded UTF-8 read -> registered rules -> filter and sort
+            -> counters + diagnostics + schema-v2 report
+            -> text / Markdown / JSON -> threshold exit
+rules ------> registry metadata
+```
 
-- `apps/dn-cli`
-  - parses commands and flags
-  - renders text, JSON, and markdown
-  - owns exit-code behavior for CI and local review flows
-- `crates/dn-runtime`
-  - resolves and validates profiles
-  - walks files with ignore-aware traversal
-  - runs registry-backed deterministic rules
-  - emits schema v2 reports and structured diagnostics
+A scan accepts a directory or a single file. Named profiles resolve from the
+directory being scanned, or from the file's parent. Local TOML profiles override
+built-ins of the same name. Directory entries are visited in sorted order at
+each level; ignore rules and profile globs filter candidates before limits are
+applied. Directory traversal does not follow symlinks; an explicitly named
+root is canonicalized.
 
-## Data flow
+The runtime checks file size and cumulative selected size before reading, and
+reads at most the configured prefix. Binary and invalid UTF-8 prefixes are
+skipped by default. It then runs the single registry, filters findings using
+the profile, and orders findings by severity, line, and rule ID. All retained
+rules report line numbers. The scanner does not write a persistent cache,
+modify scanned files, launch workers, or call a network service.
 
-1. CLI selects command, root, profile, output mode, and scan flags.
-2. Runtime resolves a built-in or local TOML profile.
-3. Runtime validates the profile and emits warnings/errors as diagnostics.
-4. Scanner builds include/exclude selectors and walks files.
-5. Each candidate file is:
-   - filtered by include/exclude policy
-   - filtered by text/binary policy
-   - skipped when limits are exceeded
-   - analyzed by deterministic rules
-6. Findings, counters, diagnostics, and integration usage are assembled into schema v2 output.
-
-## Public contracts
-
-The main public contracts are:
-
-- CLI commands and flags
-- exit-code behavior
-- profile semantics
-- JSON schema versioning
-
-See `docs/compatibility.md` and `docs/output.md` for the formal compatibility surface.
-
-## Extensibility points
-
-- deterministic rules: `crates/dn-runtime/src/rules.rs`
-- report contract: `docs/output.md`
+The CLI and runtime are implemented in `apps/dn-cli/src/main.rs`,
+`crates/dn-runtime/src/lib.rs`, and `crates/dn-runtime/src/rules.rs`.
+`docs/output.md` specifies the stable v2 fields and `docs/rules.md` describes
+the rules and their measured precision.

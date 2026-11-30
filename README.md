@@ -33,8 +33,9 @@ dn-cli rules --json
 - `--max-files <N>` sets a positive file limit for this scan.
 
 Use `dn-cli --help`, `dn-cli scan --help`, or `dn-cli rules --help` for the
-command-line reference. Exit code `0` means success, `1` means a runtime or
-configuration or argument error, and `2` means the threshold was reached.
+command-line reference; `dn-cli --version` prints the version. Exit code `0`
+means success, `1` means a runtime, configuration, argument, or output error,
+and `2` means the threshold was reached.
 `--summary-only` retains counts and still applies `--fail-on`.
 
 ## Profiles
@@ -45,12 +46,40 @@ profile enables content previews; use `--content` explicitly.
 
 A named profile at `<scan-root>/.dn/profiles/<name>.toml` takes precedence over a
 built-in of the same name. Pass a TOML file path to `--profile` for an explicit
-configuration. YAML and inheritance are not supported. See `docs/profiles.md`.
+configuration; for a single file, named profiles resolve from its parent.
+YAML, inheritance, unknown fields and rule IDs, and zero limits are rejected.
+
+For example, `.dn/profiles/focused.toml` can contain:
+
+```toml
+name = "focused"
+
+[rules]
+deterministic_rules = ["weak-hash-usage"]
+
+[limits]
+max_files = 500
+
+[output]
+severity_threshold = "low"
+```
+
+The `rules` section accepts `deterministic_rules` and `prioritize`; prioritized
+enabled rules bypass the severity threshold. `file_selection` accepts
+`include_hidden`, `include_binary`, `include_globs`, and `exclude_globs`.
+The optional top-level `include_hidden` overrides the selection setting;
+`output.severity_threshold` accepts `info`, `low`, `medium`, `high`,
+or `critical`.
+The `limits` fields are `max_files`, `max_file_size_bytes`,
+`max_file_read_bytes`, and `max_total_bytes`. Defaults are 20,000 files,
+1 MiB per file, 32 KiB read per file, and 50 MiB total selected file size.
+`--max-files` overrides the profile's file limit. `include_binary` allows
+NUL-containing text; invalid UTF-8 is still skipped.
 
 Traversal respects ignore rules and configured file and byte limits. Direct
 file targets are supported. Directory entries are visited in sorted order at
-each level; file and byte limits are applied in that order. Binary and invalid
-UTF-8 inputs are skipped by default. Rules use bounded lexical patterns: they
+each level; file and byte limits are applied in that order. NUL-containing and
+invalid UTF-8 prefixes are skipped by default. Rules use bounded lexical patterns: they
 can miss aliases, multiline expressions, and credentials that look like
 placeholders. Findings still require review. Use `dn-cli rules --json` to
 inspect IDs and severities; `docs/rules.md` lists examples and measured

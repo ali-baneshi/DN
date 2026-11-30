@@ -85,6 +85,71 @@ fn scan_help_and_readme_document_the_same_flags() {
         .unwrap()
         .0;
     assert_eq!(help_flags, long_flags(options));
+    for arguments in [&["--help"][..], &["rules", "--help"][..]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let help = String::from_utf8(output.stdout).unwrap();
+        for flag in long_flags(&help) {
+            assert!(readme.contains(flag), "undocumented {flag}");
+        }
+    }
+}
+
+#[test]
+fn documented_toml_profile_example_works() {
+    let root = TestRoot::new();
+    let readme = include_str!("../../../README.md");
+    let example = readme
+        .split_once("```toml\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    root.write(".dn/profiles/focused.toml", example);
+    root.write("hash.py", "digest = hashlib.md5(data)\n");
+    let report = root.json(&["--profile", "focused"]);
+    assert_eq!(report["profile"], "focused");
+    assert_eq!(report["files"][0]["findings"][0]["rule"], "weak-hash-usage");
+}
+
+#[test]
+fn version_flag_succeeds_and_matches_package_version() {
+    let output = Command::new(env!("CARGO_BIN_EXE_dn-cli"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        format!("dn-cli {}", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn profile_selectors_priorities_and_binary_option_apply() {
+    let root = TestRoot::new();
+    root.write(
+        ".dn/profiles/selected.toml",
+        "name = 'selected'\n[rules]\ndeterministic_rules = ['todo-comment']\nprioritize = ['todo-comment']\n[file_selection]\ninclude_hidden = true\ninclude_binary = true\ninclude_globs = ['**/*.py']\nexclude_globs = ['excluded.py']\n[output]\nseverity_threshold = 'high'\n",
+    );
+    root.write(".hidden.py", "# TODO: follow up\n");
+    root.write("binary.py", b"# TODO: follow up\n\0");
+    root.write("excluded.py", "# TODO: follow up\n");
+    root.write("ignored.txt", "# TODO: follow up\n");
+    let report = root.json(&["--profile", "selected"]);
+    let files = report["files"].as_array().unwrap();
+    let paths: Vec<_> = files
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, [".hidden.py", "binary.py"]);
+    assert!(files.iter().all(|file| {
+        file["findings"][0]["rule"] == "todo-comment" && file["findings"][0]["severity"] == "info"
+    }));
 }
 
 #[test]

@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-`dn-kernel` is currently pre-release. Security support is best effort; important issues are prioritized quickly when they affect trust boundaries, data exposure, or scan integrity.
+Security support is best effort. Reports about trust boundaries, data exposure,
+or scan integrity are especially useful.
 
 ## Reporting vulnerabilities
 

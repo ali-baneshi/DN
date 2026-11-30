@@ -859,7 +859,10 @@ mod tests {
     fn builtin_profile_exists() {
         let (profile, _) = load_profile("default", Path::new(".")).unwrap();
         assert_eq!(profile.name, "default");
-        assert!(profile.limits.max_files > 0);
+        assert_eq!(profile.limits.max_files, 20_000);
+        assert_eq!(profile.limits.max_file_size_bytes, 1024 * 1024);
+        assert_eq!(profile.limits.max_file_read_bytes, 32 * 1024);
+        assert_eq!(profile.limits.max_total_bytes, 50 * 1024 * 1024);
     }
 
     #[test]

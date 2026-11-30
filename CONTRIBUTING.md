@@ -18,7 +18,7 @@ When changing user-visible behavior:
 - update tests in the same patch
 - update docs in the same patch
 - update `CHANGELOG.md`
-- update `docs/compatibility.md` if CLI flags, exit codes, or JSON contract changed
+- update `docs/output.md` if the JSON contract changes
 
 ## Development setup
 
@@ -31,9 +31,9 @@ Recommended validation loop:
 
 ```bash
 cargo fmt --all --check
-cargo check --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo clippy --workspace --all-targets --all-features -- -D warnings
+sh scripts/install-smoke.sh
 ```
 
 ## Useful smoke checks
@@ -50,7 +50,7 @@ cargo run -p dn-cli -- rules --json
 - keep behavior deterministic where practical
 - avoid panics for user-facing errors
 - prefer structured diagnostics over opaque string failures
-- preserve local-first behavior by default
+- preserve local-first behavior
 - add regression coverage before merging behavior changes
 
 ## Communication
